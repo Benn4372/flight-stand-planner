@@ -56,10 +56,25 @@ export function AutoArrange({ plan, dispatch }: { plan: Plan; dispatch: (a: Edit
   }
 
   const { result: r } = state
-  const better = r.after.landingsAnyTiming - r.before.landingsAnyTiming >= 0.05 || r.newlyPlaced > 0
+  if (!r.improved) {
+    return (
+      <div className="auto-card">
+        <div className="auto-head">No better layout found</div>
+        <p className="auto-note">
+          Nothing beat your current layout ({r.before.landings.toFixed(2)} landings/h on the board,{' '}
+          {r.before.landingsAnyTiming.toFixed(2)} for any timing), so there's nothing to apply.
+          {r.unplaceable.length > 0 && <> No stand fits {r.unplaceable.join(', ')}.</>}
+        </p>
+        <div className="editor-actions">
+          <button className="btn ghost" onClick={start}>Try again</button>
+          <button className="btn ghost" onClick={() => setState({ kind: 'idle' })}>Close</button>
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="auto-card">
-      <div className="auto-head">{better ? 'Found a better layout' : 'Your layout is already about as good as it gets'}</div>
+      <div className="auto-head">Found a better layout</div>
       <table className="auto-table">
         <thead><tr><th></th><th>Now</th><th>New</th></tr></thead>
         <tbody>

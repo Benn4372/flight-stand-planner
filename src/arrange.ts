@@ -19,7 +19,16 @@ export interface ArrangeResult {
   newlyPlaced: number
   /** Flights with no unlocked stand big enough. */
   unplaceable: string[]
+  /**
+   * True only if the new layout beats the current one: at least as many landings
+   * per hour both on the board and for any timing, and clearly more on one of
+   * them. Otherwise plan is the current plan, unchanged.
+   */
+  improved: boolean
 }
+
+/** Smallest gain in landings per hour that counts as better (not just noise). */
+const MIN_GAIN = 0.01
 
 /** Small seeded random generator so results are repeatable. */
 function rng(seed: number) {
@@ -59,7 +68,10 @@ export function autoArrange(plan: Plan, onProgress: (fraction: number) => void =
   const unplaceable = flights.filter((_, i) => !eligible[i].length).map((f) => f.code)
   const loop = (f: Flight) => Math.max(cycleOf(f), 1)
 
-  const phases = Array.from({ length: PHASE_SETS }, () => flights.map(() => rand()))
+  // Fixed sample of arrival times (not tied to the search seed), so the same
+  // layout always gets the same "any timing" score from run to run.
+  const phaseRand = rng(20261208)
+  const phases = Array.from({ length: PHASE_SETS }, () => flights.map(() => phaseRand()))
   const phaseStart = (f: Flight, u: number) => Math.floor((u * loop(f)) / SNAP) * SNAP
 
   const withStands = (stands: (string | null)[], starts: (i: number) => number): Plan => ({
@@ -146,12 +158,19 @@ export function autoArrange(plan: Plan, onProgress: (fraction: number) => void =
   }
 
   onProgress(1)
+  const after = score(built, bestStands)
+  const improved =
+    after.landings >= before.landings - 1e-9 &&
+    after.landingsAnyTiming >= before.landingsAnyTiming - 1e-9 &&
+    (after.landings - before.landings >= MIN_GAIN || after.landingsAnyTiming - before.landingsAnyTiming >= MIN_GAIN)
+  if (!improved) return { plan, before, after: before, moved: 0, newlyPlaced: 0, unplaceable, improved }
   return {
     plan: built,
     before,
-    after: score(built, bestStands),
+    after,
     moved: flights.filter((f, i) => f.placement && bestStands[i] && f.placement.standId !== bestStands[i]).length,
     newlyPlaced: flights.filter((f, i) => !f.placement && bestStands[i]).length,
     unplaceable,
+    improved,
   }
 }

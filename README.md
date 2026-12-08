@@ -45,7 +45,9 @@ Stands run down the left, game time runs along the top, and each flight is a chi
   Because you can't pick exact arrival times in the game, stands are chosen by scoring them against many random arrival
   times. Then every plane lands as soon as possible: first landings go back to back from 0:00 on each stand, waiting for
   a first slot counts as lost landings, and the order on each stand is searched. The result card compares landings/h
-  (on the board, and expected whatever the timing) and hold/h, now vs. new. Nothing changes until you press **Apply**
+  (on the board, and expected whatever the timing) and hold/h, now vs. new. It only offers a layout that's better: at
+  least as many landings/h on both measures and more on one; otherwise it says no better layout was found. Nothing
+  changes until you press **Apply**
   (Undo reverts it); **Try again** runs a fresh search. It runs in the background and takes a second or two.
 - **Chips can't overlap on their first visit.** Drop a chip on top of another, or into blocked time, and it slides to
   the nearest free gap. Drag any visit to move the whole flight.
