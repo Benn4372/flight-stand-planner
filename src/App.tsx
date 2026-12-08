@@ -1,15 +1,27 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
+import { AirportTabs } from './AirportTabs'
 import { FlightPanel } from './FlightPanel'
 import { LABEL_W, Timeline, type DragPreview } from './Timeline'
 import {
-  SNAP, cycleOf, fits, fmtDur, isPlan, upgradePlan, occurrencesForStand, resolveStart, timelineLength,
-  type Flight, type Occurrence,
+  SNAP, computeStands, cycleOf, fits, fmtDur, resolveStart, timelineLength, toWorkspace,
+  type EditAction, type Flight, type Plan, type Workspace,
 } from './model'
-import { fileName, usePlanStore, writePlanFile } from './store'
+import { fileName, useWorkspaceStore, writePlanFile } from './store'
+
+const CURRENT_KEY = 'fsp.current'
+
+/** Which airport differs between two workspaces (to follow an undo to the right tab). */
+function changedAirport(a: Workspace, b: Workspace): string | null {
+  for (const ap of b.airports) {
+    const before = a.airports.find((x) => x.id === ap.id)
+    if (!before || JSON.stringify(before) !== JSON.stringify(ap)) return ap.id
+  }
+  return null
+}
 
 interface Drag {
   flight: Flight
-  /** Which visit was grabbed (0 = first) and how far into it, in minutes. */
+  /** Which visit was grabbed (0 = first) and how far into it, in seconds. */
   k: number
   offsetSec: number
   startX: number
@@ -22,7 +34,16 @@ interface Drag {
 }
 
 export default function App() {
-  const { plan, past, dirty, savedAt, dispatch } = usePlanStore()
+  const { ws, past, dirty, savedAt, dispatch: wsDispatch } = useWorkspaceStore()
+  const [currentId, setCurrentId] = useState<string>(() => localStorage.getItem(CURRENT_KEY) ?? '')
+  const plan: Plan = ws.airports.find((a) => a.id === currentId) ?? ws.airports[0]
+  useEffect(() => { localStorage.setItem(CURRENT_KEY, plan.id) }, [plan.id])
+
+  /** Edits from the board and panels apply to the airport on screen. */
+  const dispatch = useCallback((a: EditAction) => {
+    const id = plan.id
+    wsDispatch({ type: 'edit', fn: (w) => ({ ...w, airports: w.airports.map((ap) => (ap.id === id ? a.fn(ap) : ap)) }) })
+  }, [plan.id, wsDispatch])
   const [zoom, setZoom] = useState(0)
   const pps = 2 ** zoom
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -33,20 +54,16 @@ export default function App() {
   const scrollRef = useRef<HTMLDivElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
-  const occ = useMemo(() => {
-    const m = new Map<string, Occurrence[]>()
-    for (const s of plan.stands) m.set(s.id, occurrencesForStand(s, plan.flights))
-    return m
-  }, [plan])
+  const views = useMemo(() => computeStands(plan), [plan])
   const length = timelineLength(plan.flights)
   const stats = useMemo(() => {
     let clashes = 0, lost = 0, bad = 0
-    for (const list of occ.values()) for (const o of list) {
-      if (o.overlapSec > 0) { clashes++; lost += o.overlapSec }
-      if (o.badLevel && o.k === 0) bad++
+    for (const v of views.values()) for (const o of v.occ) {
+      if (o.overlapSec > 0) { clashes++; lost += o.lost }
+      if (o.problem && o.k === 0) bad++
     }
-    return { clashes, lost: lost / 2, bad, placed: plan.flights.filter((f) => f.placement).length }
-  }, [occ, plan.flights])
+    return { clashes, lost, bad, placed: plan.flights.filter((f) => f.placement).length }
+  }, [views, plan.flights])
 
   const fit = () => {
     const el = scrollRef.current
@@ -72,8 +89,9 @@ export default function App() {
       const cyc = Math.max(cycleOf(d.flight), 1)
       const raw = (d.x - rect.left) / pps - d.offsetSec - d.k * cyc
       const stand = plan.stands.find((s) => s.id === lane.dataset.lane)!
-      const start = resolveStart(plan.flights, d.flight, stand.id, Math.max(0, Math.round(raw / SNAP) * SNAP))
-      return { ...d, preview: { flight: d.flight, standId: stand.id, start, valid: fits(d.flight.level, stand.level) }, overUnplace: false }
+      const start = resolveStart(plan, d.flight, stand.id, Math.max(0, Math.round(raw / SNAP) * SNAP))
+      const problem = stand.locked ? 'Locked' : !fits(d.flight.level, stand.level) ? 'Too big' : null
+      return { ...d, preview: { flight: d.flight, standId: stand.id, start, problem }, overUnplace: false }
     }
     return { ...d, preview: null, overUnplace: !!el?.closest('[data-unplace]') }
   }, [plan, pps])
@@ -89,7 +107,10 @@ export default function App() {
       return
     }
     if (d.preview) {
-      if (!d.preview.valid) { flash(`Plane ${d.flight.level} is too big for that stand`); return }
+      if (d.preview.problem) {
+        flash(d.preview.problem === 'Locked' ? 'That stand is locked' : `Plane ${d.flight.level} is too big for that stand`)
+        return
+      }
       const { standId, start } = d.preview
       dispatch({
         type: 'edit',
@@ -178,11 +199,16 @@ export default function App() {
 
   /* ---------- undo / save / import ---------- */
 
-  const undo = useCallback(() => dispatch({ type: 'undo' }), [dispatch])
+  const undo = useCallback(() => {
+    if (!past.length) return
+    const id = changedAirport(ws, past[past.length - 1])
+    wsDispatch({ type: 'undo' })
+    if (id) setCurrentId(id)
+  }, [past, ws, wsDispatch])
 
   const save = async () => {
-    dispatch({ type: 'saved', at: Date.now() })
-    const where = await writePlanFile(plan)
+    wsDispatch({ type: 'saved', at: Date.now() })
+    const where = await writePlanFile(ws)
     if (where === 'file') flash(`Saved to browser and ${fileName() ?? 'file'}`)
     else if (where === 'download') flash('Saved to browser and downloaded flight-plan.json')
     else flash('Saved to browser (file save cancelled)')
@@ -191,8 +217,9 @@ export default function App() {
   const importFile = async (file: File) => {
     try {
       const parsed = JSON.parse(await file.text())
-      if (!isPlan(parsed)) throw new Error('bad')
-      dispatch({ type: 'load', plan: upgradePlan(parsed) })
+      const loaded = toWorkspace(parsed)
+      if (!loaded) throw new Error('bad')
+      wsDispatch({ type: 'load', ws: loaded })
       setSelectedId(null)
       flash(`Loaded ${file.name}. Press Save to keep it.`)
     } catch {
@@ -231,7 +258,7 @@ export default function App() {
           <span className={stats.clashes ? 'bad' : ''}>
             <b>{stats.clashes ? fmtDur(stats.lost) : '0'}</b> {stats.clashes ? 'lost to clashes' : 'clashes'}
           </span>
-          {stats.bad > 0 && <span className="bad"><b>{stats.bad}</b> on too-small stands</span>}
+          {stats.bad > 0 && <span className="bad"><b>{stats.bad}</b> on locked or too-small stands</span>}
         </div>
 
         <div className="actions">
@@ -260,11 +287,18 @@ export default function App() {
         </div>
       </header>
 
+      <AirportTabs
+        ws={ws}
+        currentId={plan.id}
+        select={(id) => { setCurrentId(id); setSelectedId(null); setCreating(false) }}
+        dispatch={wsDispatch}
+      />
+
       <main className="main">
         <section className="board">
           <Timeline
             plan={plan}
-            occ={occ}
+            views={views}
             length={length}
             pps={pps}
             selectedId={selectedId}
@@ -307,7 +341,8 @@ function Legend() {
         {(['A', 'B', 'C', 'D', 'E', 'F', 'G'] as const).map((l) => <span key={l} className={`lvl-badge lvl-${l}`}>{l}</span>)}
       </span>
       <span><i className="sw sw-repeat" /> Return visit</span>
-      <span><i className="sw sw-clash" /> Overlap, time lost</span>
+      <span><i className="sw sw-blocked" /> Blocked by an overlapping stand</span>
+      <span><i className="sw sw-clash" /> Clash, time lost</span>
       <span className="muted">Each stand shows one full round, until every flight on it has come back.</span>
     </footer>
   )

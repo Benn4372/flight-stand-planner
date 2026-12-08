@@ -7,18 +7,26 @@ Stands run down the left, game time runs along the top, and each flight is a chi
 
 ## How it works
 
-- **Stands** have a name (letters or numbers) and a level from **A** (smallest) to **G** (largest).
-  Click a stand's name to rename it, change its level, reorder it or delete it. Add as many as you like; the board scrolls.
+- **Airports** each get a tab with their own stands, flights and plan. **+ Airport** adds one with the default layout;
+  double-click a tab to rename it.
+- **Default layout:** stands 1–10 (planes up to C); combined stands 2A, 4A, 6A, 8A, 10A (up to D), each covering the
+  two stands under it (2A covers 1 and 2); and stand 11 (up to D, covers nothing).
+- **Stands:** hover a stand and click the padlock to lock it until you've unlocked it in the game. Locked stands are greyed
+  out and take no flights. Click a stand's name for a small pop-up to change its name, the biggest plane it takes (A–G),
+  which stands it blocks, or to delete it. **+ Add stand** is at the bottom.
+- **Blocking** works both ways: while a plane is on 2A, stands 1 and 2 show a hatched "blocked" band, and a plane on
+  1 blocks 2A in the same way.
 - **Flights** have a code, a 3-letter airport, a plane level (A–G), the time spent **at your airport**
   and the **round trip** time away. The country flag fills in automatically from the airport code
   (European airports); you can pick a country by hand if a code isn't recognised.
-- A plane only fits a stand of its own level or higher. Stands that are too small are hatched red while you drag.
+- A plane only fits a stand of its own level or higher. Stands that are too small or locked are hatched red while you drag.
 - A flight repeats forever: on the stand for its at-airport time, away for its round trip, then back on the same stand.
   Each stand shows **one full round**: every flight on it is drawn until it has come back at least once
   (return visits are striped).
-- **Chips can't overlap, only touch.** Drop a chip on top of another and it slides to the nearest free gap.
-- A chip gets a **red border** when one of its return trips lands while the stand is still busy, meaning that time is lost.
-  If the returns line up exactly, nothing is red. The header shows the total time lost.
+- **Chips can't overlap, only touch.** Drop a chip on top of another, or into blocked time, and it slides to the
+  nearest free gap.
+- A chip gets a **red border** when one of its return trips lands while the stand is busy or blocked, meaning that time
+  is lost. If the returns line up exactly, nothing is red. The header shows the total time lost.
 - Drag a chip back onto the flight list to take it off its stand. Click a chip or list item to edit it.
 
 ### Times
@@ -34,7 +42,7 @@ Placement snaps to 5 seconds. Use **Fit** to zoom the whole timeline onto the sc
 - **Save** (`Ctrl+S`) makes a checkpoint: it stores the plan in the browser, writes it to a `.json` file
   (Chrome/Edge reuse the same file after the first save; other browsers download it), and clears the undo history,
   so you can't undo past a save.
-- **Import** loads a saved `.json` plan.
+- **Import** loads a saved `.json` file. Save and Import cover all airports at once.
 
 ## Development
 

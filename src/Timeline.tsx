@@ -1,10 +1,9 @@
-import { useState, type PointerEvent as RPointerEvent, type RefObject } from 'react'
+import { useEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent, type RefObject } from 'react'
 import { Flag } from './Flag'
 import {
   LEVELS, cycleOf, countryOf, fits, fmtClock, fmtDur, uid,
-  type Flight, type Level, type Occurrence, type Plan, type Stand,
+  type EditAction, type Flight, type Level, type Occurrence, type Plan, type Stand, type StandView,
 } from './model'
-import type { Action } from './store'
 
 export const ROW_H = 54
 export const LABEL_W = 168
@@ -14,26 +13,28 @@ export interface DragPreview {
   flight: Flight
   standId: string
   start: number
-  valid: boolean
+  /** Why the flight can't go here ("Locked", "Too big"), or null if it can. */
+  problem: string | null
 }
 
 interface Props {
   plan: Plan
-  occ: Map<string, Occurrence[]>
+  views: Map<string, StandView>
   length: number
   pps: number
   selectedId: string | null
   draggingId: string | null
   preview: DragPreview | null
   scrollRef: RefObject<HTMLDivElement | null>
-  dispatch: (a: Action) => void
+  dispatch: (a: EditAction) => void
   onChipDown: (e: RPointerEvent, flight: Flight, k: number) => void
 }
 
-export function Timeline({ plan, occ, length, pps, selectedId, draggingId, preview, scrollRef, dispatch, onChipDown }: Props) {
-  const [editing, setEditing] = useState<string | null>(null)
+export function Timeline({ plan, views, length, pps, selectedId, draggingId, preview, scrollRef, dispatch, onChipDown }: Props) {
+  const [editing, setEditing] = useState<{ id: string; rect: DOMRect } | null>(null)
   const dragFlight = draggingId ? plan.flights.find((f) => f.id === draggingId) : null
   const width = length * pps
+  const nameOf = (id: string) => plan.stands.find((s) => s.id === id)?.name
 
   // Pick tick spacing (in seconds) that stays readable at the current zoom.
   const minor = TICK_STEPS.find((t) => t * pps >= 14) ?? 3600
@@ -41,15 +42,19 @@ export function Timeline({ plan, occ, length, pps, selectedId, draggingId, previ
   const ticks: number[] = []
   for (let t = 0; t <= length; t += minor) ticks.push(t)
 
-  const addStand = () => {
+  const updateStand = (id: string, patch: Partial<Stand>) =>
+    dispatch({ type: 'edit', fn: (p) => ({ ...p, stands: p.stands.map((s) => (s.id === id ? { ...s, ...patch } : s)) }) })
+
+  const addStand = (e: RMouseEvent) => {
     const used = new Set(plan.stands.map((s) => s.name))
-    let n = plan.stands.length + 1
+    let n = 1
     while (used.has(String(n))) n++
-    const last = plan.stands[plan.stands.length - 1]
-    const stand: Stand = { id: uid(), name: String(n), level: last?.level ?? 'C' }
+    const stand: Stand = { id: uid(), name: String(n), level: 'C', blocks: [] }
     dispatch({ type: 'edit', fn: (p) => ({ ...p, stands: [...p.stands, stand] }) })
-    setEditing(stand.id)
+    setEditing({ id: stand.id, rect: (e.currentTarget as HTMLElement).getBoundingClientRect() })
   }
+
+  const editingStand = editing && plan.stands.find((s) => s.id === editing.id)
 
   return (
     <div className="tl-scroll" ref={scrollRef}>
@@ -65,25 +70,47 @@ export function Timeline({ plan, occ, length, pps, selectedId, draggingId, previ
           </div>
         </div>
 
-        {plan.stands.map((stand, i) => {
-          const list = occ.get(stand.id) ?? []
-          const noFit = dragFlight && !fits(dragFlight.level, stand.level)
+        {plan.stands.map((stand) => {
+          const view = views.get(stand.id) ?? { occ: [], blocked: [] }
+          const noFit = dragFlight && (stand.locked || !fits(dragFlight.level, stand.level))
+          const covers = stand.blocks.map(nameOf).filter(Boolean).join(' · ')
           return (
-            <div className="tl-row" key={stand.id} style={{ height: ROW_H }}>
-              <StandLabel
-                stand={stand}
-                index={i}
-                count={plan.stands.length}
-                editing={editing === stand.id}
-                setEditing={(on) => setEditing(on ? stand.id : null)}
-                dispatch={dispatch}
-              />
+            <div className={'tl-row' + (stand.locked ? ' locked' : '')} key={stand.id} style={{ height: ROW_H }}>
+              <div
+                className={'stand-label' + (editing?.id === stand.id ? ' open' : '') + (stand.blocks.length ? ' combined' : '')}
+                onClick={(e) => setEditing({ id: stand.id, rect: e.currentTarget.getBoundingClientRect() })}
+                title="Click to edit"
+              >
+                <div className="stand-text">
+                  <span className="stand-name">{stand.name}</span>
+                  {covers && <span className="stand-covers">covers {covers}</span>}
+                </div>
+                <span className={`lvl-badge lvl-${stand.level}`}>{stand.level}</span>
+                <button
+                  className={'lock-btn' + (stand.locked ? ' on' : '')}
+                  title={stand.locked ? 'Locked: click to unlock' : 'Click to lock (not unlocked in the game yet)'}
+                  onClick={(e) => { e.stopPropagation(); updateStand(stand.id, { locked: !stand.locked }) }}
+                >
+                  <LockIcon open={!stand.locked} />
+                </button>
+              </div>
               <div
                 className={'tl-lane' + (noFit ? ' no-fit' : '')}
                 data-lane={stand.id}
                 style={{ width, backgroundSize: `${major * pps}px 100%, ${minor * pps}px 100%` }}
               >
-                {list.map((o) => (
+                {stand.locked && <span className="lane-locked">Locked</span>}
+                {view.blocked.map((b, i) => (
+                  <div
+                    key={i}
+                    className="block-band"
+                    style={{ left: b.start * pps, width: (b.end - b.start) * pps }}
+                    title={`Blocked: ${b.code} is on ${b.by} ${fmtClock(b.start)}–${fmtClock(b.end)}`}
+                  >
+                    {(b.end - b.start) * pps > 34 && <span>{b.by}</span>}
+                  </div>
+                ))}
+                {view.occ.map((o) => (
                   <Chip
                     key={o.flight.id + ':' + o.k}
                     o={o}
@@ -105,7 +132,28 @@ export function Timeline({ plan, occ, length, pps, selectedId, draggingId, previ
           </div>
         </div>
       </div>
+
+      {editingStand && editing && (
+        <StandPopover
+          key={editingStand.id}
+          stand={editingStand}
+          stands={plan.stands}
+          anchor={editing.rect}
+          update={(patch) => updateStand(editingStand.id, patch)}
+          dispatch={dispatch}
+          close={() => setEditing(null)}
+        />
+      )}
     </div>
+  )
+}
+
+function LockIcon({ open }: { open: boolean }) {
+  return (
+    <svg width="12" height="14" viewBox="0 0 12 14" aria-hidden>
+      <rect x="1" y="6" width="10" height="7.5" rx="1.5" fill="currentColor" />
+      <path d={open ? 'M3.2 6V4a2.8 2.8 0 0 1 5.5-.7' : 'M3.2 6V4a2.8 2.8 0 0 1 5.6 0v2'} stroke="currentColor" strokeWidth="1.6" fill="none" />
+    </svg>
   )
 }
 
@@ -118,7 +166,7 @@ function Chip({ o, pps, selected, dimmed, onPointerDown }: {
   const cls = ['chip', `lvl-${f.level}`]
   if (o.k > 0) cls.push('repeat')
   if (o.overlapSec > 0) cls.push('clash')
-  if (o.badLevel) cls.push('bad-level')
+  if (o.problem) cls.push('bad-level')
   if (selected) cls.push('selected')
   if (dimmed) cls.push('dimmed')
   const tip = [
@@ -126,8 +174,8 @@ function Chip({ o, pps, selected, dimmed, onPointerDown }: {
     `Arrives ${fmtClock(o.start)}, leaves ${fmtClock(o.end)} (${fmtDur(f.ground)} on stand)`,
     `Away ${fmtDur(f.trip)} · back every ${fmtDur(cycleOf(f))}`,
     o.k > 0 ? `Return visit #${o.k}` : '',
-    o.overlapSec > 0 ? `⚠ Overlaps ${o.overlapWith.join(', ')} by ${fmtDur(o.overlapSec)}` : '',
-    o.badLevel ? `⚠ Plane ${f.level} is too big for this stand` : '',
+    o.overlapSec > 0 ? `⚠ Clashes with ${o.overlapWith.join(', ')}: ${fmtDur(o.overlapSec)} lost` : '',
+    o.problem ? `⚠ ${o.problem}` : '',
   ].filter(Boolean).join('\n')
   return (
     <div className={cls.join(' ')} style={{ left: o.start * pps, width: w }} title={tip} onPointerDown={onPointerDown}>
@@ -143,7 +191,7 @@ function Chip({ o, pps, selected, dimmed, onPointerDown }: {
           </div>
         </div>
       )}
-      {(o.overlapSec > 0 || o.badLevel) && <span className="chip-warn">!</span>}
+      {(o.overlapSec > 0 || o.problem) && <span className="chip-warn">!</span>}
     </div>
   )
 }
@@ -155,78 +203,95 @@ function PreviewChips({ p, pps }: { p: DragPreview; pps: number }) {
       {[0, 1].map((k) => (
         <div
           key={k}
-          className={'chip preview ' + (p.valid ? `lvl-${p.flight.level}` : 'invalid')}
+          className={'chip preview ' + (p.problem ? 'invalid' : `lvl-${p.flight.level}`)}
           style={{ left: (p.start + k * cyc) * pps, width: Math.max(p.flight.ground * pps, 6) }}
         >
-          {k === 0 && <span className="chip-code">{p.valid ? fmtClock(p.start) : 'Too big'}</span>}
+          {k === 0 && <span className="chip-code">{p.problem ?? fmtClock(p.start)}</span>}
         </div>
       ))}
     </>
   )
 }
 
-function StandLabel({ stand, index, count, editing, setEditing, dispatch }: {
-  stand: Stand; index: number; count: number; editing: boolean
-  setEditing: (on: boolean) => void; dispatch: (a: Action) => void
+/** Small pop-up for the rarely changed stand settings. Changes apply straight away. */
+function StandPopover({ stand, stands, anchor, update, dispatch, close }: {
+  stand: Stand; stands: Stand[]; anchor: DOMRect
+  update: (patch: Partial<Stand>) => void; dispatch: (a: EditAction) => void; close: () => void
 }) {
+  const ref = useRef<HTMLDivElement>(null)
   const [name, setName] = useState(stand.name)
-  const update = (patch: Partial<Stand>) =>
-    dispatch({ type: 'edit', fn: (p) => ({ ...p, stands: p.stands.map((s) => (s.id === stand.id ? { ...s, ...patch } : s)) }) })
-  const move = (d: number) =>
-    dispatch({
-      type: 'edit',
-      fn: (p) => {
-        const arr = [...p.stands]
-        const [s] = arr.splice(index, 1)
-        arr.splice(index + d, 0, s)
-        return { ...p, stands: arr }
-      },
-    })
-  const remove = () =>
+
+  useEffect(() => {
+    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) close() }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
+    // Defer so the click that opened the pop-up doesn't close it.
+    const t = window.setTimeout(() => window.addEventListener('mousedown', down))
+    window.addEventListener('keydown', key)
+    return () => { window.clearTimeout(t); window.removeEventListener('mousedown', down); window.removeEventListener('keydown', key) }
+  }, [close])
+
+  const commitName = () => {
+    const n = name.trim()
+    if (n && n !== stand.name) update({ name: n })
+  }
+  const toggleBlock = (id: string) =>
+    update({ blocks: stand.blocks.includes(id) ? stand.blocks.filter((b) => b !== id) : [...stand.blocks, id] })
+  const remove = () => {
     dispatch({
       type: 'edit',
       fn: (p) => ({
         ...p,
-        stands: p.stands.filter((s) => s.id !== stand.id),
+        stands: p.stands.filter((s) => s.id !== stand.id).map((s) => ({ ...s, blocks: s.blocks.filter((b) => b !== stand.id) })),
         flights: p.flights.map((f) => (f.placement?.standId === stand.id ? { ...f, placement: null } : f)),
       }),
     })
-  const commitName = () => {
-    const n = name.trim()
-    if (n && n !== stand.name) update({ name: n })
-    else setName(stand.name)
+    close()
   }
 
-  if (!editing) {
-    return (
-      <div className="stand-label" onClick={() => { setName(stand.name); setEditing(true) }} title="Click to edit stand">
-        <span className="stand-name">{stand.name}</span>
-        <span className={`lvl-badge lvl-${stand.level}`}>{stand.level}</span>
-      </div>
-    )
-  }
+  const top = Math.min(anchor.top, window.innerHeight - 300)
   return (
-    <div className="stand-label editing">
-      <input
-        className="stand-input"
-        value={name}
-        autoFocus
-        maxLength={6}
-        onChange={(e) => setName(e.target.value)}
-        onBlur={commitName}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') { commitName(); setEditing(false) }
-          if (e.key === 'Escape') { setName(stand.name); setEditing(false) }
-        }}
-      />
-      <select className="stand-level" value={stand.level} onChange={(e) => update({ level: e.target.value as Level })} title="Stand level">
-        {LEVELS.map((l) => <option key={l}>{l}</option>)}
-      </select>
-      <div className="stand-tools">
-        <button className="icon-btn" disabled={index === 0} onClick={() => move(-1)} title="Move up">↑</button>
-        <button className="icon-btn" disabled={index === count - 1} onClick={() => move(1)} title="Move down">↓</button>
-        <button className="icon-btn danger" onClick={remove} title="Delete stand">✕</button>
-        <button className="icon-btn" onClick={() => setEditing(false)} title="Done">✓</button>
+    <div className="popover" ref={ref} style={{ left: anchor.right + 6, top }}>
+      <div className="pop-row">
+        <input
+          className="pop-name"
+          value={name}
+          autoFocus
+          maxLength={6}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={commitName}
+          onKeyDown={(e) => { if (e.key === 'Enter') { commitName(); close() } }}
+          aria-label="Stand name"
+        />
+        <div className="level-pick" role="radiogroup" aria-label="Biggest plane">
+          {LEVELS.map((l) => (
+            <button
+              key={l}
+              className={`lvl-${l}` + (stand.level === l ? ' on' : '')}
+              onClick={() => update({ level: l as Level })}
+              title={`Takes planes up to ${l}`}
+            >
+              {l}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="pop-label">Blocks these stands when used</div>
+      <div className="block-pick">
+        {stands.filter((s) => s.id !== stand.id).map((s) => (
+          <button key={s.id} className={stand.blocks.includes(s.id) ? 'on' : ''} onClick={() => toggleBlock(s.id)}>
+            {s.name}
+          </button>
+        ))}
+      </div>
+
+      <div className="pop-foot">
+        <label className="pop-check">
+          <input type="checkbox" checked={!!stand.locked} onChange={(e) => update({ locked: e.target.checked })} />
+          Locked
+        </label>
+        <button className="link danger" onClick={remove}>Delete stand</button>
       </div>
     </div>
   )

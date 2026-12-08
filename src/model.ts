@@ -7,6 +7,10 @@ export interface Stand {
   id: string
   name: string
   level: Level
+  /** Stands this one physically overlaps. Blocking works both ways. */
+  blocks: string[]
+  /** Not unlocked in the game yet: nothing can park here. */
+  locked?: boolean
 }
 
 export interface Placement {
@@ -29,12 +33,22 @@ export interface Flight {
   placement: Placement | null
 }
 
+/** One of your airports: its own stand layout and flights. */
 export interface Plan {
-  /** 2 = times in seconds. Version 1 files stored minutes. */
-  version: 2
+  id: string
+  name: string
   stands: Stand[]
   flights: Flight[]
 }
+
+export interface Workspace {
+  /** 3 = several airports. 2 = one plan in seconds. 1 = one plan in minutes. */
+  version: 3
+  airports: Plan[]
+}
+
+export type Edit = (p: Plan) => Plan
+export type EditAction = { type: 'edit'; fn: Edit }
 
 /** Placement snaps to this many seconds. */
 export const SNAP = 5
@@ -46,17 +60,34 @@ export const fits = (flight: Level, stand: Level) => levelIndex(flight) <= level
 export const cycleOf = (f: Flight) => f.ground + f.trip
 export const countryOf = (f: Flight) => f.country ?? countryForAirport(f.airport)
 
-export function emptyPlan(): Plan {
-  return {
-    version: 2,
-    stands: [
-      { id: uid(), name: '1', level: 'C' },
-      { id: uid(), name: '2', level: 'C' },
-      { id: uid(), name: '3', level: 'E' },
-      { id: uid(), name: '4', level: 'G' },
-    ],
-    flights: [],
+/**
+ * Default layout: stands 1-10 (up to C), combined stands 2A..10A (up to D)
+ * that each block the two stands under them, and stand 11 (up to D).
+ */
+export function defaultStands(): Stand[] {
+  const stands: Stand[] = []
+  const ids: Record<number, string> = {}
+  for (let n = 1; n <= 10; n++) {
+    ids[n] = uid()
+    stands.push({ id: ids[n], name: String(n), level: 'C', blocks: [] })
+    if (n % 2 === 0) stands.push({ id: uid(), name: `${n}A`, level: 'D', blocks: [ids[n - 1], ids[n]] })
   }
+  stands.push({ id: uid(), name: '11', level: 'D', blocks: [] })
+  return stands
+}
+
+export function newAirport(name: string): Plan {
+  return { id: uid(), name, stands: defaultStands(), flights: [] }
+}
+
+export function emptyWorkspace(): Workspace {
+  return { version: 3, airports: [newAirport('Home')] }
+}
+
+/** Stands that can't be used at the same time as this one (both directions). */
+export function neighbours(stands: Stand[], standId: string): Stand[] {
+  const me = stands.find((s) => s.id === standId)
+  return stands.filter((s) => s.id !== standId && (me?.blocks.includes(s.id) || s.blocks.includes(standId)))
 }
 
 /* ---------- time formatting / parsing (game time, in seconds) ---------- */
@@ -93,41 +124,89 @@ export interface Occurrence {
   end: number
   overlapSec: number
   overlapWith: string[]
-  badLevel: boolean
+  /** This visit's share of the lost time (each clash is split between both sides). */
+  lost: number
+  /** Why this flight can't be here, if it can't. */
+  problem: string | null
+}
+
+/** Time on a stand taken up by a plane on an overlapping stand. */
+export interface BlockBand {
+  start: number
+  end: number
+  by: string
+  code: string
+}
+
+export interface StandView {
+  occ: Occurrence[]
+  blocked: BlockBand[]
 }
 
 /**
- * For one stand: every flight's visits until all flights on the stand have
- * come back at least once ("one full round").
+ * For each stand: every flight's visits until all flights on the stand have
+ * come back at least once ("one full round"), the time blocked by planes on
+ * overlapping stands, and any clashes between them.
  */
-export function occurrencesForStand(stand: Stand, flights: Flight[]): Occurrence[] {
-  const here = flights.filter((f) => f.placement?.standId === stand.id)
-  if (!here.length) return []
-  const roundEnd = Math.max(...here.map((f) => f.placement!.start + cycleOf(f) + f.ground))
-  const occ: Occurrence[] = []
-  for (const f of here) {
-    const cyc = Math.max(cycleOf(f), 1)
-    for (let k = 0; ; k++) {
-      const start = f.placement!.start + k * cyc
-      if (k > 0 && start >= roundEnd) break
-      occ.push({ flight: f, k, start, end: start + f.ground, overlapSec: 0, overlapWith: [], badLevel: !fits(f.level, stand.level) })
-      if (k > 500) break
+export function computeStands(plan: Plan): Map<string, StandView> {
+  const views = new Map<string, StandView>()
+  for (const stand of plan.stands) {
+    const here = plan.flights.filter((f) => f.placement?.standId === stand.id)
+    const occ: Occurrence[] = []
+    if (here.length) {
+      const roundEnd = Math.max(...here.map((f) => f.placement!.start + cycleOf(f) + f.ground))
+      for (const f of here) {
+        const cyc = Math.max(cycleOf(f), 1)
+        const problem = stand.locked
+          ? `Stand ${stand.name} is locked`
+          : !fits(f.level, stand.level) ? `Plane ${f.level} is too big for stand ${stand.name}` : null
+        for (let k = 0; k <= 500; k++) {
+          const start = f.placement!.start + k * cyc
+          if (k > 0 && start >= roundEnd) break
+          occ.push({ flight: f, k, start, end: start + f.ground, overlapSec: 0, overlapWith: [], lost: 0, problem })
+        }
+      }
     }
+    views.set(stand.id, { occ, blocked: [] })
   }
-  for (let i = 0; i < occ.length; i++) {
-    for (let j = i + 1; j < occ.length; j++) {
-      const a = occ[i], b = occ[j]
-      if (a.flight.id === b.flight.id) continue
-      const ov = Math.min(a.end, b.end) - Math.max(a.start, b.start)
-      if (ov > 0) {
-        a.overlapSec += ov
-        b.overlapSec += ov
-        a.overlapWith.push(b.flight.code)
-        b.overlapWith.push(a.flight.code)
+
+  for (const stand of plan.stands) {
+    const view = views.get(stand.id)!
+    for (const n of neighbours(plan.stands, stand.id)) {
+      for (const o of views.get(n.id)?.occ ?? []) {
+        view.blocked.push({ start: o.start, end: o.end, by: n.name, code: o.flight.code })
       }
     }
   }
-  return occ
+
+  for (const view of views.values()) {
+    const { occ, blocked } = view
+    for (let i = 0; i < occ.length; i++) {
+      const a = occ[i]
+      for (let j = i + 1; j < occ.length; j++) {
+        const b = occ[j]
+        if (a.flight.id === b.flight.id) continue
+        const ov = Math.min(a.end, b.end) - Math.max(a.start, b.start)
+        if (ov > 0) {
+          a.overlapSec += ov
+          b.overlapSec += ov
+          a.lost += ov / 2
+          b.lost += ov / 2
+          a.overlapWith.push(b.flight.code)
+          b.overlapWith.push(a.flight.code)
+        }
+      }
+      for (const b of blocked) {
+        const ov = Math.min(a.end, b.end) - Math.max(a.start, b.start)
+        if (ov > 0) {
+          a.overlapSec += ov
+          a.lost += ov / 2
+          a.overlapWith.push(`${b.code} on ${b.by}`)
+        }
+      }
+    }
+  }
+  return views
 }
 
 export function timelineLength(flights: Flight[]): number {
@@ -136,44 +215,15 @@ export function timelineLength(flights: Flight[]): number {
   return Math.ceil((end * 1.05 + 15) / 60) * 60
 }
 
-/* ---------- validation for imported files ---------- */
-
-/** Bring an imported or stored plan up to the current version. */
-export function upgradePlan(p: Plan | (Omit<Plan, 'version'> & { version?: number })): Plan {
-  if (p.version === 2) return p as Plan
-  // Version 1 stored minutes.
-  return {
-    version: 2,
-    stands: p.stands,
-    flights: p.flights.map((f) => ({
-      ...f,
-      ground: f.ground * 60,
-      trip: f.trip * 60,
-      placement: f.placement ? { ...f.placement, start: f.placement.start * 60 } : null,
-    })),
-  }
-}
-
-export function isPlan(x: unknown): x is Plan {
-  const p = x as Plan
-  return (
-    !!p && typeof p === 'object' && Array.isArray(p.stands) && Array.isArray(p.flights) &&
-    p.stands.every((s) => typeof s.id === 'string' && typeof s.name === 'string' && LEVELS.includes(s.level)) &&
-    p.flights.every(
-      (f) => typeof f.id === 'string' && typeof f.code === 'string' && typeof f.airport === 'string' &&
-        LEVELS.includes(f.level) && typeof f.ground === 'number' && typeof f.trip === 'number',
-    )
-  )
-}
-
 /**
  * Chips can't overlap, only touch. Given where the user wants a flight's first
  * visit to start on a stand, return the nearest start where that visit fits
- * between the other flights' visits (their return visits included).
+ * between the other visits on that stand and on any stand that blocks it.
  */
-export function resolveStart(flights: Flight[], flight: Flight, standId: string, desired: number): number {
+export function resolveStart(plan: Plan, flight: Flight, standId: string, desired: number): number {
   const g = flight.ground
-  const others = flights.filter((f) => f.id !== flight.id && f.placement?.standId === standId)
+  const standIds = new Set([standId, ...neighbours(plan.stands, standId).map((s) => s.id)])
+  const others = plan.flights.filter((f) => f.id !== flight.id && f.placement && standIds.has(f.placement.standId))
   const window = 2 * Math.max(g, ...others.map(cycleOf))
   const lo = desired - window, hi = desired + g + window
   const busy: [number, number][] = []
@@ -192,4 +242,46 @@ export function resolveStart(flights: Flight[], flight: Flight, standId: string,
     }
   }
   return best ?? desired
+}
+
+/* ---------- loading old and imported data ---------- */
+
+type AnyStand = Omit<Stand, 'blocks'> & { blocks?: string[] }
+type OldPlan = { version?: number; stands: AnyStand[]; flights: Flight[] }
+
+function isOldPlan(x: unknown): x is OldPlan {
+  const p = x as OldPlan
+  return (
+    !!p && typeof p === 'object' && Array.isArray(p.stands) && Array.isArray(p.flights) &&
+    p.stands.every((s) => typeof s.id === 'string' && typeof s.name === 'string' && LEVELS.includes(s.level)) &&
+    p.flights.every(
+      (f) => typeof f.id === 'string' && typeof f.code === 'string' && typeof f.airport === 'string' &&
+        LEVELS.includes(f.level) && typeof f.ground === 'number' && typeof f.trip === 'number',
+    )
+  )
+}
+
+function fixPlan(p: OldPlan & { id?: string; name?: string }, minutes: boolean): Plan {
+  const k = minutes ? 60 : 1
+  return {
+    id: p.id ?? uid(),
+    name: p.name ?? 'Home',
+    stands: p.stands.map((s) => ({ ...s, blocks: Array.isArray(s.blocks) ? s.blocks : [] })),
+    flights: p.flights.map((f) => ({
+      ...f,
+      ground: f.ground * k,
+      trip: f.trip * k,
+      placement: f.placement ? { ...f.placement, start: f.placement.start * k } : null,
+    })),
+  }
+}
+
+/** Turn anything this app has ever saved into a current Workspace, or null. */
+export function toWorkspace(x: unknown): Workspace | null {
+  const w = x as { version?: number; airports?: unknown[] }
+  if (w && w.version === 3 && Array.isArray(w.airports) && w.airports.length && w.airports.every(isOldPlan)) {
+    return { version: 3, airports: (w.airports as OldPlan[]).map((a) => fixPlan(a, false)) }
+  }
+  if (isOldPlan(x)) return { version: 3, airports: [fixPlan(x, x.version !== 2)] }
+  return null
 }

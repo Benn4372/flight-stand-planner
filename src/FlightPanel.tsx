@@ -3,9 +3,8 @@ import { Flag } from './Flag'
 import { COUNTRIES, countryForAirport } from './geo'
 import {
   LEVELS, countryOf, fits, fmtClock, fmtDur, parseDur, resolveStart, uid,
-  type Flight, type Level, type Plan,
+  type EditAction, type Flight, type Level, type Plan,
 } from './model'
-import type { Action } from './store'
 
 interface Props {
   plan: Plan
@@ -13,7 +12,7 @@ interface Props {
   creating: boolean
   setSelected: (id: string | null) => void
   setCreating: (on: boolean) => void
-  dispatch: (a: Action) => void
+  dispatch: (a: EditAction) => void
   onItemDown: (e: RPointerEvent, flight: Flight) => void
   unplaceHover: boolean
 }
@@ -82,7 +81,7 @@ export function FlightPanel({ plan, selectedId, creating, setSelected, setCreati
 }
 
 function FlightEditor({ plan, flight, dispatch, close, onCreated }: {
-  plan: Plan; flight: Flight | null; dispatch: (a: Action) => void
+  plan: Plan; flight: Flight | null; dispatch: (a: EditAction) => void
   close: () => void; onCreated: (id: string) => void
 }) {
   const [code, setCode] = useState(flight?.code ?? '')
@@ -120,7 +119,7 @@ function FlightEditor({ plan, flight, dispatch, close, onCreated }: {
       ground: groundSec!,
       trip: tripSec!,
       placement: standId
-        ? { standId, start: resolveStart(plan.flights, { ...(flight ?? { id: '' }), ground: groundSec! } as Flight, standId, arriveSec!) }
+        ? { standId, start: resolveStart(plan, { ...(flight ?? { id: '' }), ground: groundSec! } as Flight, standId, arriveSec!) }
         : null,
     }
     if (flight) {
@@ -206,8 +205,8 @@ function FlightEditor({ plan, flight, dispatch, close, onCreated }: {
           <select value={standId} onChange={(e) => setStandId(e.target.value)}>
             <option value="">Not placed</option>
             {plan.stands.map((s) => (
-              <option key={s.id} value={s.id} disabled={!fits(level, s.level)}>
-                {s.name} ({s.level}){fits(level, s.level) ? '' : ' too small'}
+              <option key={s.id} value={s.id} disabled={s.locked || !fits(level, s.level)}>
+                {s.name} ({s.level}){s.locked ? ' locked' : fits(level, s.level) ? '' : ' too small'}
               </option>
             ))}
           </select>
