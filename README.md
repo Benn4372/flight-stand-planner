@@ -16,7 +16,7 @@ Stands run down the left, game time runs along the top, and each flight is a chi
 - **Default layout:** stands 1–10 (planes up to C); combined stands 2A, 4A, 6A, 8A, 10A (up to D), each covering the
   two stands under it (2A covers 1 and 2); and stand 11 (up to D, covers nothing).
 - **Stands:** hover a stand and click the padlock to lock it until you've unlocked it in the game. Locked stands are greyed
-  out and take no flights. Click a stand's name for a small pop-up to change its name, the biggest plane it takes (A–G),
+  out, take no flights, and move to a "Locked" section at the bottom; unlocking puts them back in their usual place. Click a stand's name for a small pop-up to change its name, the biggest plane it takes (A–G),
   which stands it blocks, or to delete it. **+ Add stand** is at the bottom.
 - **Blocking** works both ways: while a plane is on 2A, stands 1 and 2 show a hatched "blocked" band, and a plane on
   1 blocks 2A in the same way.

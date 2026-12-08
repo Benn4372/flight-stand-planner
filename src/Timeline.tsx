@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent, type RefObject } from 'react'
+import { Fragment, useEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent, type RefObject } from 'react'
 import { Flag } from './Flag'
 import {
   LEVELS, cycleOf, countryOf, fits, fmtClock, fmtDur, uid,
@@ -54,6 +54,10 @@ export function Timeline({ plan, views, length, pps, selectedId, draggingId, pre
     setEditing({ id: stand.id, rect: (e.currentTarget as HTMLElement).getBoundingClientRect() })
   }
 
+  // Locked stands sit at the bottom; unlocking puts them back in their usual place.
+  const lockedStands = plan.stands.filter((s) => s.locked)
+  const ordered = [...plan.stands.filter((s) => !s.locked), ...lockedStands]
+
   const editingStand = editing && plan.stands.find((s) => s.id === editing.id)
 
   return (
@@ -70,12 +74,16 @@ export function Timeline({ plan, views, length, pps, selectedId, draggingId, pre
           </div>
         </div>
 
-        {plan.stands.map((stand) => {
+        {ordered.map((stand) => {
           const view = views.get(stand.id) ?? { occ: [], blocked: [] }
           const noFit = dragFlight && (stand.locked || !fits(dragFlight.level, stand.level))
           const covers = stand.blocks.map(nameOf).filter(Boolean).join(' · ')
           return (
-            <div className={'tl-row' + (stand.locked ? ' locked' : '')} key={stand.id} style={{ height: ROW_H }}>
+            <Fragment key={stand.id}>
+            {stand === lockedStands[0] && (
+              <div className="tl-divider"><span>Locked · {lockedStands.length}</span></div>
+            )}
+            <div className={'tl-row' + (stand.locked ? ' locked' : '')} style={{ height: ROW_H }}>
               <div
                 className={'stand-label' + (editing?.id === stand.id ? ' open' : '') + (stand.blocks.length ? ' combined' : '')}
                 onClick={(e) => setEditing({ id: stand.id, rect: e.currentTarget.getBoundingClientRect() })}
@@ -123,6 +131,7 @@ export function Timeline({ plan, views, length, pps, selectedId, draggingId, pre
                 {preview && preview.standId === stand.id && <PreviewChips p={preview} pps={pps} />}
               </div>
             </div>
+            </Fragment>
           )
         })}
 
@@ -288,7 +297,7 @@ function StandPopover({ stand, stands, anchor, update, dispatch, close }: {
 
       <div className="pop-foot">
         <label className="pop-check">
-          <input type="checkbox" checked={!!stand.locked} onChange={(e) => update({ locked: e.target.checked })} />
+          <input type="checkbox" checked={!!stand.locked} onChange={(e) => { update({ locked: e.target.checked }); close() }} />
           Locked
         </label>
         <button className="link danger" onClick={remove}>Delete stand</button>
