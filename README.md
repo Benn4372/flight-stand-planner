@@ -28,7 +28,8 @@ Stands run down the left, game time runs along the top, and each flight is a chi
 - **The board is a simulation of the game**, run over 12 game hours. When a plane comes back and its stand is busy
   (or blocked by an overlapping stand), it holds until the stand is free, first come first served, and everything after
   that shifts later, just like in the game. Holding shows as a red dashed bar in front of the chip, and the chip gets a
-  red border. Use **Show** to pick how much of the schedule to see (30 min to 12 h). Empty space on a lane is a real gap.
+  red border. Use **Show** to pick how much of the schedule to see (30 min to 12 h). Empty space on a lane is a real gap, and
+  each idle gap between landings is marked with how long it lasts (when there's room for the label; hover for exact times).
 - **Why it's simulated:** flights with different loops (at-airport + round trip) drift against each other and collide
   sooner or later, even if the first round looks clean. Two flights can only share a stand forever without holding if
   both ground times fit inside the greatest common divisor of their loops (matching loops are the easy case).

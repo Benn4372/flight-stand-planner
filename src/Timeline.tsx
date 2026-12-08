@@ -123,6 +123,11 @@ export function Timeline({ plan, views, length, pps, selectedId, draggingId, pre
                 style={{ width, backgroundSize: `${major * pps}px 100%, ${minor * pps}px 100%` }}
               >
                 {stand.locked && <span className="lane-locked">Locked</span>}
+                {!stand.locked && view && idleGaps(view, length).map(([a, b]) => (
+                  <div key={a} className="gap" style={{ left: a * pps, width: (b - a) * pps }} title={`Idle ${fmtDur(b - a)} (${fmtClock(a)}–${fmtClock(b)})`}>
+                    {(b - a) * pps >= 34 && <span>{fmtDur(b - a)}</span>}
+                  </div>
+                ))}
                 {view?.blocked.filter((b) => b.start < length).map((b, i) => (
                   <div
                     key={i}
@@ -170,6 +175,26 @@ export function Timeline({ plan, views, length, pps, selectedId, draggingId, pre
       )}
     </div>
   )
+}
+
+/**
+ * Stretches where the stand is free (not occupied, not blocked) between two
+ * landings, within the visible part of the timeline. The open-ended stretch
+ * after the last landing in view isn't shown, since its end is off-screen.
+ */
+function idleGaps(view: StandView, length: number): [number, number][] {
+  const busy = [...view.visits, ...view.blocked]
+    .map((v) => [v.start, v.end] as [number, number])
+    .filter(([a]) => a < length)
+    .sort((x, y) => x[0] - y[0])
+  if (!busy.length) return []
+  const gaps: [number, number][] = []
+  let end = 0
+  for (const [a, b] of busy) {
+    if (a - end >= 1) gaps.push([end, a])
+    end = Math.max(end, b)
+  }
+  return gaps
 }
 
 function LockIcon({ open }: { open: boolean }) {
