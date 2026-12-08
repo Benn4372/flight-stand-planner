@@ -10,6 +10,12 @@ import { fileName, useWorkspaceStore, writePlanFile } from './store'
 
 const CURRENT_KEY = 'fsp.current'
 
+// Zoom is log2 of pixels per game second. The default sits in the middle of the
+// slider, with the same range either side.
+const ZOOM_DEFAULT = -3.25
+const ZOOM_MIN = ZOOM_DEFAULT - 3.5
+const ZOOM_MAX = ZOOM_DEFAULT + 3.5
+
 /** Which airport differs between two workspaces (to follow an undo to the right tab). */
 function changedAirport(a: Workspace, b: Workspace): string | null {
   for (const ap of b.airports) {
@@ -44,7 +50,7 @@ export default function App() {
     const id = plan.id
     wsDispatch({ type: 'edit', fn: (w) => ({ ...w, airports: w.airports.map((ap) => (ap.id === id ? a.fn(ap) : ap)) }) })
   }, [plan.id, wsDispatch])
-  const [zoom, setZoom] = useState(0)
+  const [zoom, setZoom] = useState(ZOOM_DEFAULT)
   const pps = 2 ** zoom
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
@@ -69,7 +75,7 @@ export default function App() {
     const el = scrollRef.current
     if (!el) return
     const target = (el.clientWidth - LABEL_W - 16) / length
-    setZoom(Math.min(3, Math.max(-4, Math.floor(Math.log2(target) * 4) / 4)))
+    setZoom(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.floor(Math.log2(target) * 4) / 4)))
   }
 
   const flash = (msg: string) => {
@@ -305,7 +311,7 @@ export default function App() {
           </label>
           <label className="zoom" title="Zoom">
             <span>Zoom</span>
-            <input type="range" min={-4} max={3} step={0.25} value={zoom} onChange={(e) => setZoom(+e.target.value)} />
+            <input type="range" min={ZOOM_MIN} max={ZOOM_MAX} step={0.25} value={zoom} onChange={(e) => setZoom(+e.target.value)} />
           </label>
           <button className="btn ghost small" onClick={fit} title="Fit the whole timeline on screen">Fit</button>
           <button className="btn ghost" onClick={undo} disabled={!past.length} title="Undo (Ctrl+Z). History clears when you save.">
