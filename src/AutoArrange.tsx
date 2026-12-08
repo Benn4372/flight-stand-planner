@@ -66,8 +66,8 @@ export function AutoArrange({ plan, dispatch }: { plan: Plan; dispatch: (a: Edit
           <tr title="Scored over many random arrival times, since you can't choose them exactly in the game">
             <td>Stands only</td><td>{fmtDur(r.before.random)}</td><td className="good">{fmtDur(r.after.random)}</td>
           </tr>
-          <tr title="With the suggested arrival times too">
-            <td>With these times</td><td>{fmtDur(r.before.exact)}</td><td className="good">{fmtDur(r.after.exact)}</td>
+          <tr title="As the board will show it (same as the hold/h in the header)">
+            <td>On the board</td><td>{fmtDur(r.before.exact)}</td><td className="good">{fmtDur(r.after.exact)}</td>
           </tr>
         </tbody>
       </table>
@@ -75,7 +75,7 @@ export function AutoArrange({ plan, dispatch }: { plan: Plan; dispatch: (a: Edit
         {r.moved} flight{r.moved === 1 ? '' : 's'} change stand
         {r.newlyPlaced > 0 && <>, {r.newlyPlaced} get placed</>}.
         {r.unplaceable.length > 0 && <> No stand fits {r.unplaceable.join(', ')}.</>}
-        {' '}Undo reverts it.
+        {' '}First landings go back to back from 0:00, so no plane waits at an empty stand. Undo reverts it.
       </p>
       <div className="editor-actions">
         <button className="btn primary" onClick={() => apply(r)}>Apply</button>

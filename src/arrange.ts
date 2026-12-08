@@ -1,8 +1,8 @@
-import { SNAP, cycleOf, fits, holdPerHour, type Flight, type Plan } from './model'
+import { SNAP, cycleOf, fits, holdPerHour, resolveStart, type Flight, type Plan } from './model'
 
 /** Hold time in seconds per game hour. */
 export interface HoldScore {
-  /** With the exact arrival times in the plan. */
+  /** With the exact arrival times on the board (the same number as the header's hold/h). */
   exact: number
   /** Averaged over random arrival times: what the stand choice alone is worth. */
   random: number
@@ -34,11 +34,11 @@ const PHASE_SETS = 6
 const SEARCH_HOURS = 8
 
 /**
- * Find stands (and then arrival times) that keep holding as low as possible.
+ * Find stands (and then a landing order) that keep holding as low as possible.
  *
  * In the game you can't pick exact arrival times, so the stand choice is scored
- * against several random sets of arrival times; only once the stands are chosen
- * are arrival times tuned. Local search with restarts: move a flight to another
+ * against several random sets of arrival times. Then first landings are packed
+ * back to back from 0:00 on each stand, so no plane waits at an empty stand. Local search with restarts: move a flight to another
  * stand, or swap two flights, and keep the change if holding doesn't get worse.
  */
 export function autoArrange(plan: Plan, onProgress: (fraction: number) => void = () => {}, seed = 1): ArrangeResult {
@@ -100,36 +100,47 @@ export function autoArrange(plan: Plan, onProgress: (fraction: number) => void =
     if (score < bestScore) { bestScore = score; bestStands = stands.slice() }
   }
 
-  // ---- Phase 2: tune arrival times on those stands ----
-  const starts = flights.map((f, i) =>
-    f.placement && f.placement.standId === bestStands[i] ? f.placement.start : phaseStart(f, rand()),
-  )
-  const build = () => withStands(bestStands, (i) => starts[i])
-  let score = holdPerHour(build())
+  // ---- Phase 2: landing order ----
+  // No plane waits at an empty stand: on each stand the first flight lands at
+  // 0:00 and each next one the moment the stand (and anything blocking it) is
+  // free. Only the order is searched, and any wait for that first slot counts
+  // as lost time, the same as holding.
   const placedIdx = movable.filter((i) => bestStands[i])
-  for (let step = 0; step < 2000 && placedIdx.length; step++) {
-    tick()
-    const i = placedIdx[Math.floor(rand() * placedIdx.length)]
-    const old = starts[i]
-    if (rand() < 0.5) {
-      starts[i] = Math.floor((rand() * cycleOf(flights[i])) / SNAP) * SNAP
-    } else {
-      // Try landing right as another flight on the same stand leaves.
-      const j = placedIdx[Math.floor(rand() * placedIdx.length)]
-      if (j === i || bestStands[j] !== bestStands[i]) continue
-      starts[i] = starts[j] + flights[j].ground
+  const starts = flights.map(() => 0)
+  const pack = (order: number[]): Plan => {
+    let p: Plan = { ...plan, flights: flights.map((f) => ({ ...f, placement: null })) }
+    for (const i of order) {
+      const f = p.flights[i]
+      starts[i] = resolveStart(p, f, bestStands[i]!, 0)
+      const fl = p.flights.slice()
+      fl[i] = { ...f, placement: { standId: bestStands[i]!, start: starts[i] } }
+      p = { ...p, flights: fl }
     }
-    const s = holdPerHour(build())
-    if (s <= score) score = s
-    else starts[i] = old
+    return p
   }
+  const lost = (p: Plan) => holdPerHour(p) + placedIdx.reduce((t, i) => t + starts[i], 0) / 12
+  // Start with the busiest flights first; they lose the most by waiting.
+  let order = placedIdx.slice().sort((x, y) => flights[y].ground / cycleOf(flights[y]) - flights[x].ground / cycleOf(flights[x]))
+  let built = pack(order)
+  let score = lost(built)
+  for (let step = 0; step < 2000 && placedIdx.length > 1; step++) {
+    tick()
+    const x = Math.floor(rand() * order.length), y = Math.floor(rand() * order.length)
+    if (x === y || bestStands[order[x]] !== bestStands[order[y]]) continue
+    const next = order.slice()
+    ;[next[x], next[y]] = [next[y], next[x]]
+    const p = pack(next)
+    const sc = lost(p)
+    if (sc <= score) { score = sc; order = next; built = p }
+  }
+  pack(order)
 
-  const result = build()
+  const result = built
   onProgress(1)
   return {
     plan: result,
     before,
-    after: { exact: score, random: randomHold(bestStands, 12) },
+    after: { exact: holdPerHour(result), random: randomHold(bestStands, 12) },
     moved: flights.filter((f, i) => f.placement && bestStands[i] && f.placement.standId !== bestStands[i]).length,
     newlyPlaced: flights.filter((f, i) => !f.placement && bestStands[i]).length,
     unplaceable,

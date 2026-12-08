@@ -40,8 +40,9 @@ Stands run down the left, game time runs along the top, and each flight is a chi
   A bit of holding can be worth it if it fills a gap.
 - **Auto-arrange stands** (in the flight panel) searches for the stands and arrival times with the least holding, using
   only unlocked stands a plane fits. Because you can't pick exact arrival times in the game, stands are chosen by
-  scoring them against many random arrival times; arrival times are tuned afterwards. The result card shows hold per hour
-  now vs. new, both for the stands alone and with the suggested times. Nothing changes until you press **Apply**
+  scoring them against many random arrival times. Then first landings are packed back to back from 0:00 on each stand
+  (no plane is held at an empty stand), and only the landing order is searched. The result card shows hold per hour
+  now vs. new, both for the stands alone and as the board will show it. Nothing changes until you press **Apply**
   (Undo reverts it); **Try again** runs a fresh search. It runs in the background and takes a second or two.
 - **Chips can't overlap on their first visit.** Drop a chip on top of another, or into blocked time, and it slides to
   the nearest free gap. Drag any visit to move the whole flight.
