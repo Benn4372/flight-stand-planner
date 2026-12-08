@@ -115,17 +115,23 @@ export function parseDur(input: string): number | null {
   return null
 }
 
-/* ---------- timeline geometry ---------- */
+/* ---------- simulation ---------- */
 
-export interface Occurrence {
+/** How far ahead the simulation runs, in game hours. */
+export const SIM_HOURS = 12
+
+/** One landing of a flight, as it really plays out (including waiting for the stand). */
+export interface Visit {
   flight: Flight
+  /** 0 = first visit. */
   k: number
+  /** When it came back and wanted to land. */
+  arrive: number
+  /** When it actually landed (later than arrive if it had to hold). */
   start: number
+  /** When it left the stand. */
   end: number
-  overlapSec: number
-  overlapWith: string[]
-  /** This visit's share of the lost time (each clash is split between both sides). */
-  lost: number
+  wait: number
   /** Why this flight can't be here, if it can't. */
   problem: string | null
 }
@@ -139,80 +145,115 @@ export interface BlockBand {
 }
 
 export interface StandView {
-  occ: Occurrence[]
+  visits: Visit[]
   blocked: BlockBand[]
+  /** Share of time the stand is occupied or blocked (0-1). The rest is idle. */
+  use: number
+  /** Seconds of holding per game hour, for flights on this stand. */
+  waitPerHour: number
+  /** Landings per game hour on this stand. */
+  landingsPerHour: number
+}
+
+export interface SimResult {
+  views: Map<string, StandView>
+  /** Seconds of holding per game hour, per flight id. */
+  flightWait: Map<string, number>
+  landingsPerHour: number
+  waitPerHour: number
+  /** Average use of the stands that have anything on them (0-1). */
+  use: number
+}
+
+function unionLength(intervals: [number, number][], horizon: number): number {
+  const xs = intervals
+    .map(([a, b]) => [Math.max(0, a), Math.min(horizon, b)] as [number, number])
+    .filter(([a, b]) => b > a)
+    .sort((p, q) => p[0] - q[0])
+  let total = 0, curA = -1, curB = -1
+  for (const [a, b] of xs) {
+    if (a > curB) { if (curB > curA) total += curB - curA; curA = a; curB = b }
+    else curB = Math.max(curB, b)
+  }
+  if (curB > curA) total += curB - curA
+  return total
 }
 
 /**
- * For each stand: every flight's visits until all flights on the stand have
- * come back at least once ("one full round"), the time blocked by planes on
- * overlapping stands, and any clashes between them.
+ * Play the plan forward like the game does: a flight that comes back to a busy
+ * (or blocked) stand holds until it's free, and everything after that shifts.
+ * First come, first served.
  */
-export function computeStands(plan: Plan): Map<string, StandView> {
+export function simulate(plan: Plan, hours = SIM_HOURS): SimResult {
+  const horizon = hours * 3600
+  const nb = new Map(plan.stands.map((s) => [s.id, neighbours(plan.stands, s.id).map((n) => n.id)]))
+  const busyUntil = new Map(plan.stands.map((s) => [s.id, 0]))
+  const standById = new Map(plan.stands.map((s) => [s.id, s]))
+  const live = plan.flights
+    .filter((f) => f.placement && standById.has(f.placement.standId))
+    .map((f) => ({ f, next: f.placement!.start, k: 0, wait: 0 }))
+
+  const visitsByStand = new Map<string, Visit[]>(plan.stands.map((s) => [s.id, []]))
+  for (;;) {
+    let cur: (typeof live)[number] | null = null
+    for (const l of live) if (l.next < horizon && (!cur || l.next < cur.next)) cur = l
+    if (!cur) break
+    const { f } = cur
+    const sid = f.placement!.standId
+    const stand = standById.get(sid)!
+    let land = Math.max(cur.next, busyUntil.get(sid)!)
+    for (const n of nb.get(sid)!) land = Math.max(land, busyUntil.get(n)!)
+    const end = land + f.ground
+    busyUntil.set(sid, end)
+    const problem = stand.locked
+      ? `Stand ${stand.name} is locked`
+      : !fits(f.level, stand.level) ? `Plane ${f.level} is too big for stand ${stand.name}` : null
+    visitsByStand.get(sid)!.push({ flight: f, k: cur.k, arrive: cur.next, start: land, end, wait: land - cur.next, problem })
+    cur.wait += land - cur.next
+    cur.next = end + f.trip
+    cur.k++
+  }
+
   const views = new Map<string, StandView>()
+  let totalLandings = 0, totalWait = 0, useSum = 0, useCount = 0
   for (const stand of plan.stands) {
-    const here = plan.flights.filter((f) => f.placement?.standId === stand.id)
-    const occ: Occurrence[] = []
-    if (here.length) {
-      const roundEnd = Math.max(...here.map((f) => f.placement!.start + cycleOf(f) + f.ground))
-      for (const f of here) {
-        const cyc = Math.max(cycleOf(f), 1)
-        const problem = stand.locked
-          ? `Stand ${stand.name} is locked`
-          : !fits(f.level, stand.level) ? `Plane ${f.level} is too big for stand ${stand.name}` : null
-        for (let k = 0; k <= 500; k++) {
-          const start = f.placement!.start + k * cyc
-          if (k > 0 && start >= roundEnd) break
-          occ.push({ flight: f, k, start, end: start + f.ground, overlapSec: 0, overlapWith: [], lost: 0, problem })
-        }
-      }
+    const visits = visitsByStand.get(stand.id)!
+    const blocked: BlockBand[] = []
+    for (const n of nb.get(stand.id)!) {
+      const nName = standById.get(n)!.name
+      for (const v of visitsByStand.get(n)!) blocked.push({ start: v.start, end: v.end, by: nName, code: v.flight.code })
     }
-    views.set(stand.id, { occ, blocked: [] })
+    const busy = unionLength([...visits, ...blocked].map((v) => [v.start, v.end] as [number, number]), horizon)
+    const landings = visits.filter((v) => v.start < horizon).length
+    const wait = visits.reduce((t, v) => t + v.wait, 0)
+    const use = busy / horizon
+    views.set(stand.id, { visits, blocked, use, waitPerHour: wait / hours, landingsPerHour: landings / hours })
+    totalLandings += landings
+    totalWait += wait
+    if (!stand.locked && (visits.length || blocked.length)) { useSum += use; useCount++ }
   }
-
-  for (const stand of plan.stands) {
-    const view = views.get(stand.id)!
-    for (const n of neighbours(plan.stands, stand.id)) {
-      for (const o of views.get(n.id)?.occ ?? []) {
-        view.blocked.push({ start: o.start, end: o.end, by: n.name, code: o.flight.code })
-      }
-    }
+  return {
+    views,
+    flightWait: new Map(live.map((l) => [l.f.id, l.wait / hours])),
+    landingsPerHour: totalLandings / hours,
+    waitPerHour: totalWait / hours,
+    use: useCount ? useSum / useCount : 0,
   }
-
-  for (const view of views.values()) {
-    const { occ, blocked } = view
-    for (let i = 0; i < occ.length; i++) {
-      const a = occ[i]
-      for (let j = i + 1; j < occ.length; j++) {
-        const b = occ[j]
-        if (a.flight.id === b.flight.id) continue
-        const ov = Math.min(a.end, b.end) - Math.max(a.start, b.start)
-        if (ov > 0) {
-          a.overlapSec += ov
-          b.overlapSec += ov
-          a.lost += ov / 2
-          b.lost += ov / 2
-          a.overlapWith.push(b.flight.code)
-          b.overlapWith.push(a.flight.code)
-        }
-      }
-      for (const b of blocked) {
-        const ov = Math.min(a.end, b.end) - Math.max(a.start, b.start)
-        if (ov > 0) {
-          a.overlapSec += ov
-          a.lost += ov / 2
-          a.overlapWith.push(`${b.code} on ${b.by}`)
-        }
-      }
-    }
-  }
-  return views
 }
 
-export function timelineLength(flights: Flight[]): number {
-  let end = 300
-  for (const f of flights) if (f.placement) end = Math.max(end, f.placement.start + cycleOf(f) + f.ground)
-  return Math.ceil((end * 1.05 + 15) / 60) * 60
+const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a)
+
+/**
+ * True when this flight can share the stand forever without anyone waiting:
+ * for every flight on it (or on a stand that blocks it), both ground times
+ * fit inside the gcd of the two loops. Same loops always qualify if there's room.
+ */
+export function loopsMatch(plan: Plan, flight: Flight, standId: string): boolean {
+  const ids = new Set([standId, ...neighbours(plan.stands, standId).map((s) => s.id)])
+  const others = plan.flights.filter((f) => f.id !== flight.id && f.placement && ids.has(f.placement.standId))
+  if (!others.length) return false
+  const c = Math.round(cycleOf(flight))
+  return others.every((o) => gcd(c, Math.round(cycleOf(o))) >= flight.ground + o.ground)
 }
 
 /**

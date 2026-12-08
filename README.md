@@ -25,12 +25,21 @@ Stands run down the left, game time runs along the top, and each flight is a chi
   (European airports); you can pick a country by hand if a code isn't recognised.
 - A plane only fits a stand of its own level or higher. Stands that are too small or locked are hatched red while you drag.
 - A flight repeats forever: on the stand for its at-airport time, away for its round trip, then back on the same stand.
-  Each stand shows **one full round**: every flight on it is drawn until it has come back at least once
-  (return visits are striped).
-- **Chips can't overlap, only touch.** Drop a chip on top of another, or into blocked time, and it slides to the
-  nearest free gap.
-- A chip gets a **red border** when one of its return trips lands while the stand is busy or blocked, meaning that time
-  is lost. If the returns line up exactly, nothing is red. The header shows the total time lost.
+- **The board is a simulation of the game**, run over 12 game hours. When a plane comes back and its stand is busy
+  (or blocked by an overlapping stand), it holds until the stand is free, first come first served, and everything after
+  that shifts later, just like in the game. Holding shows as a red dashed bar in front of the chip, and the chip gets a
+  red border. Use **Show** to pick how much of the schedule to see (30 min to 12 h). Empty space on a lane is a real gap.
+- **Why it's simulated:** flights with different loops (at-airport + round trip) drift against each other and collide
+  sooner or later, even if the first round looks clean. Two flights can only share a stand forever without holding if
+  both ground times fit inside the greatest common divisor of their loops (matching loops are the easy case).
+- **Scores:** the header shows **landings/h** (the main number), **stand use** (share of time stands with traffic are
+  occupied or blocked; the rest is idle gaps, which are lost capacity too) and **hold/h** (time lost waiting).
+  Each stand shows its own use and hold time.
+- **While dragging**, stands where the flight's loop fits everything already there (no holding, ever) are tinted green,
+  and the preview shows what dropping it there does to the whole airport, e.g. `+2.5 landings/h · +0:40 hold/h`.
+  A bit of holding can be worth it if it fills a gap.
+- **Chips can't overlap on their first visit.** Drop a chip on top of another, or into blocked time, and it slides to
+  the nearest free gap. Drag any visit to move the whole flight.
 - Drag a chip back onto the flight list to take it off its stand. Click a chip or list item to edit it.
 
 ### Times

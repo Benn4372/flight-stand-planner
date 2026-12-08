@@ -17,11 +17,13 @@ interface Props {
   unplaceHover: boolean
   otherAirports: { id: string; name: string; count: number }[]
   copyFrom: (airportId: string) => void
+  /** Hold time per game hour, per flight id. */
+  flightWait: Map<string, number>
 }
 
 const sortedCountries = Object.entries(COUNTRIES).sort((a, b) => a[1].localeCompare(b[1]))
 
-export function FlightPanel({ plan, selectedId, creating, setSelected, setCreating, dispatch, onItemDown, unplaceHover, otherAirports, copyFrom }: Props) {
+export function FlightPanel({ plan, selectedId, creating, setSelected, setCreating, dispatch, onItemDown, unplaceHover, otherAirports, copyFrom, flightWait }: Props) {
   const selected = plan.flights.find((f) => f.id === selectedId) ?? null
   const unplaced = plan.flights.filter((f) => !f.placement)
   const placed = plan.flights.filter((f) => f.placement)
@@ -45,6 +47,7 @@ export function FlightPanel({ plan, selectedId, creating, setSelected, setCreati
         <div className="fi-sub">
           {fmtDur(f.ground)} here · {fmtDur(f.trip)} away
           {f.placement && <> · <b>Stand {standName(f.placement.standId)}</b> @ {fmtClock(f.placement.start)}</>}
+          {(flightWait.get(f.id) ?? 0) >= 1 && <span className="fi-wait"> · holds {fmtDur(flightWait.get(f.id)!)}/h</span>}
         </div>
       </div>
     </li>

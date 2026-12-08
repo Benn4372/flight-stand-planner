@@ -1,12 +1,13 @@
 import { Fragment, useEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent, type RefObject } from 'react'
 import { Flag } from './Flag'
 import {
-  LEVELS, cycleOf, countryOf, fits, fmtClock, fmtDur, uid,
-  type EditAction, type Flight, type Level, type Occurrence, type Plan, type Stand, type StandView,
+  LEVELS, cycleOf, countryOf, fits, fmtClock, fmtDur, loopsMatch, uid,
+  type EditAction, type Flight, type Level, type Plan, type Stand, type StandView, type Visit,
 } from './model'
 
 export const ROW_H = 54
 export const LABEL_W = 168
+const NL = String.fromCharCode(10)
 const TICK_STEPS = [5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600]
 
 export interface DragPreview {
@@ -15,6 +16,11 @@ export interface DragPreview {
   start: number
   /** Why the flight can't go here ("Locked", "Too big"), or null if it can. */
   problem: string | null
+  /** Change to the airport's landings per hour and hold time per hour if dropped here. */
+  landingsDelta: number
+  waitDelta: number
+  /** Its loop fits with everything on this stand: nobody ever has to hold. */
+  match: boolean
 }
 
 interface Props {
@@ -27,7 +33,7 @@ interface Props {
   preview: DragPreview | null
   scrollRef: RefObject<HTMLDivElement | null>
   dispatch: (a: EditAction) => void
-  onChipDown: (e: RPointerEvent, flight: Flight, k: number) => void
+  onChipDown: (e: RPointerEvent, flight: Flight, anchor: number) => void
 }
 
 export function Timeline({ plan, views, length, pps, selectedId, draggingId, preview, scrollRef, dispatch, onChipDown }: Props) {
@@ -75,8 +81,10 @@ export function Timeline({ plan, views, length, pps, selectedId, draggingId, pre
         </div>
 
         {ordered.map((stand) => {
-          const view = views.get(stand.id) ?? { occ: [], blocked: [] }
+          const view = views.get(stand.id)
           const noFit = dragFlight && (stand.locked || !fits(dragFlight.level, stand.level))
+          const match = dragFlight && !noFit && loopsMatch(plan, dragFlight, stand.id)
+          const used = view && (view.visits.length > 0 || view.blocked.length > 0)
           const covers = stand.blocks.map(nameOf).filter(Boolean).join(' · ')
           return (
             <Fragment key={stand.id}>
@@ -92,6 +100,12 @@ export function Timeline({ plan, views, length, pps, selectedId, draggingId, pre
                 <div className="stand-text">
                   <span className="stand-name">{stand.name}</span>
                   {covers && <span className="stand-covers">covers {covers}</span>}
+                  {used && !stand.locked && (
+                    <span className="stand-stats" title={`${view.landingsPerHour.toFixed(1)} landings/h · ${Math.round(view.use * 100)}% of the time occupied or blocked · ${fmtDur(view.waitPerHour)} holding per hour`}>
+                      {Math.round(view.use * 100)}%{view.waitPerHour >= 1 ? '' : ' used'}
+                      {view.waitPerHour >= 1 && <b> · {fmtDur(view.waitPerHour)}/h</b>}
+                    </span>
+                  )}
                 </div>
                 <span className={`lvl-badge lvl-${stand.level}`}>{stand.level}</span>
                 <button
@@ -103,12 +117,12 @@ export function Timeline({ plan, views, length, pps, selectedId, draggingId, pre
                 </button>
               </div>
               <div
-                className={'tl-lane' + (noFit ? ' no-fit' : '')}
+                className={'tl-lane' + (noFit ? ' no-fit' : '') + (match ? ' match' : '')}
                 data-lane={stand.id}
                 style={{ width, backgroundSize: `${major * pps}px 100%, ${minor * pps}px 100%` }}
               >
                 {stand.locked && <span className="lane-locked">Locked</span>}
-                {view.blocked.map((b, i) => (
+                {view?.blocked.filter((b) => b.start < length).map((b, i) => (
                   <div
                     key={i}
                     className="block-band"
@@ -118,14 +132,14 @@ export function Timeline({ plan, views, length, pps, selectedId, draggingId, pre
                     {(b.end - b.start) * pps > 34 && <span>{b.by}</span>}
                   </div>
                 ))}
-                {view.occ.map((o) => (
+                {view?.visits.filter((v) => v.arrive < length).map((v) => (
                   <Chip
-                    key={o.flight.id + ':' + o.k}
-                    o={o}
+                    key={v.flight.id + ':' + v.k}
+                    v={v}
                     pps={pps}
-                    selected={o.flight.id === selectedId}
-                    dimmed={o.flight.id === draggingId}
-                    onPointerDown={(e) => onChipDown(e, o.flight, o.k)}
+                    selected={v.flight.id === selectedId}
+                    dimmed={v.flight.id === draggingId}
+                    onPointerDown={(e) => onChipDown(e, v.flight, v.start - v.flight.placement!.start)}
                   />
                 ))}
                 {preview && preview.standId === stand.id && <PreviewChips p={preview} pps={pps} />}
@@ -166,47 +180,57 @@ function LockIcon({ open }: { open: boolean }) {
   )
 }
 
-function Chip({ o, pps, selected, dimmed, onPointerDown }: {
-  o: Occurrence; pps: number; selected: boolean; dimmed: boolean
+function Chip({ v, pps, selected, dimmed, onPointerDown }: {
+  v: Visit; pps: number; selected: boolean; dimmed: boolean
   onPointerDown: (e: RPointerEvent) => void
 }) {
-  const f = o.flight
+  const f = v.flight
   const w = Math.max(f.ground * pps, 6)
   const cls = ['chip', `lvl-${f.level}`]
-  if (o.k > 0) cls.push('repeat')
-  if (o.overlapSec > 0) cls.push('clash')
-  if (o.problem) cls.push('bad-level')
+  if (v.k > 0) cls.push('repeat')
+  if (v.wait > 0) cls.push('clash')
+  if (v.problem) cls.push('bad-level')
   if (selected) cls.push('selected')
   if (dimmed) cls.push('dimmed')
   const tip = [
     `${f.code} · ${f.airport} · plane ${f.level}`,
-    `Arrives ${fmtClock(o.start)}, leaves ${fmtClock(o.end)} (${fmtDur(f.ground)} on stand)`,
-    `Away ${fmtDur(f.trip)} · back every ${fmtDur(cycleOf(f))}`,
-    o.k > 0 ? `Return visit #${o.k}` : '',
-    o.overlapSec > 0 ? `⚠ Clashes with ${o.overlapWith.join(', ')}: ${fmtDur(o.overlapSec)} lost` : '',
-    o.problem ? `⚠ ${o.problem}` : '',
-  ].filter(Boolean).join('\n')
+    v.wait > 0
+      ? `Came back ${fmtClock(v.arrive)}, held ${fmtDur(v.wait)}, landed ${fmtClock(v.start)}`
+      : `Lands ${fmtClock(v.start)}`,
+    `Leaves ${fmtClock(v.end)} (${fmtDur(f.ground)} on stand) · away ${fmtDur(f.trip)} · loop ${fmtDur(cycleOf(f))}`,
+    v.k > 0 ? `Visit #${v.k + 1}` : 'First visit (drag to move the whole flight)',
+    v.problem ? `⚠ ${v.problem}` : '',
+  ].filter(Boolean).join(NL)
   return (
-    <div className={cls.join(' ')} style={{ left: o.start * pps, width: w }} title={tip} onPointerDown={onPointerDown}>
-      {w > 22 && <Flag country={countryOf(f)} size={16} />}
-      {w > 40 && (
-        <div className="chip-text">
-          <div className="chip-l1">
-            <span className="chip-code">{f.code}</span>
-            {w > 78 && <span className="chip-lvl">{f.level}</span>}
-          </div>
-          <div className="chip-l2">
-            {f.airport}{w > 110 && <> · {fmtDur(f.ground)} / {fmtDur(f.trip)}</>}
-          </div>
-        </div>
+    <>
+      {v.wait > 0 && (
+        <div className="hold-bar" style={{ left: v.arrive * pps, width: v.wait * pps }} title={`${f.code} holding ${fmtDur(v.wait)}`} />
       )}
-      {(o.overlapSec > 0 || o.problem) && <span className="chip-warn">!</span>}
-    </div>
+      <div className={cls.join(' ')} style={{ left: v.start * pps, width: w }} title={tip} onPointerDown={onPointerDown}>
+        {w > 22 && <Flag country={countryOf(f)} size={16} />}
+        {w > 40 && (
+          <div className="chip-text">
+            <div className="chip-l1">
+              <span className="chip-code">{f.code}</span>
+              {w > 78 && <span className="chip-lvl">{f.level}</span>}
+            </div>
+            <div className="chip-l2">
+              {f.airport}{w > 110 && <> · {fmtDur(f.ground)} / {fmtDur(f.trip)}</>}
+            </div>
+          </div>
+        )}
+        {(v.wait > 0 || v.problem) && w > 30 && <span className="chip-warn">!</span>}
+      </div>
+    </>
   )
 }
 
 function PreviewChips({ p, pps }: { p: DragPreview; pps: number }) {
   const cyc = Math.max(cycleOf(p.flight), 1)
+  const effect = [
+    `${p.landingsDelta >= 0 ? '+' : ''}${p.landingsDelta.toFixed(1)} landings/h`,
+    p.waitDelta >= 1 ? `+${fmtDur(p.waitDelta)} hold/h` : p.waitDelta <= -1 ? `−${fmtDur(-p.waitDelta)} hold/h` : 'no extra holding',
+  ].join(' · ')
   return (
     <>
       {[0, 1].map((k) => (
@@ -218,6 +242,11 @@ function PreviewChips({ p, pps }: { p: DragPreview; pps: number }) {
           {k === 0 && <span className="chip-code">{p.problem ?? fmtClock(p.start)}</span>}
         </div>
       ))}
+      {!p.problem && (
+        <div className={'preview-effect' + (p.match ? ' good' : p.waitDelta >= 1 ? ' warn' : '')} style={{ left: p.start * pps }}>
+          {p.match && <b>Loops match · </b>}{effect}
+        </div>
+      )}
     </>
   )
 }

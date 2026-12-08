@@ -3,7 +3,7 @@ import { AirportTabs } from './AirportTabs'
 import { FlightPanel } from './FlightPanel'
 import { LABEL_W, Timeline, type DragPreview } from './Timeline'
 import {
-  SNAP, computeStands, copyFlights, cycleOf, fits, fmtDur, resolveStart, timelineLength, toWorkspace,
+  SIM_HOURS, SNAP, copyFlights, fits, fmtDur, loopsMatch, resolveStart, simulate, toWorkspace,
   type EditAction, type Flight, type Plan, type Workspace,
 } from './model'
 import { fileName, useWorkspaceStore, writePlanFile } from './store'
@@ -21,8 +21,8 @@ function changedAirport(a: Workspace, b: Workspace): string | null {
 
 interface Drag {
   flight: Flight
-  /** Which visit was grabbed (0 = first) and how far into it, in seconds. */
-  k: number
+  /** How far the grabbed visit is from the flight's first arrival, in seconds (0 from the list). */
+  anchor: number
   offsetSec: number
   startX: number
   startY: number
@@ -54,16 +54,16 @@ export default function App() {
   const scrollRef = useRef<HTMLDivElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
-  const views = useMemo(() => computeStands(plan), [plan])
-  const length = timelineLength(plan.flights)
-  const stats = useMemo(() => {
-    let clashes = 0, lost = 0, bad = 0
-    for (const v of views.values()) for (const o of v.occ) {
-      if (o.overlapSec > 0) { clashes++; lost += o.lost }
-      if (o.problem && o.k === 0) bad++
-    }
-    return { clashes, lost, bad, placed: plan.flights.filter((f) => f.placement).length }
-  }, [views, plan.flights])
+  const sim = useMemo(() => simulate(plan), [plan])
+  const [viewSec, setViewSec] = useState(3600)
+  const length = viewSec
+  const bad = useMemo(() => {
+    let n = 0
+    for (const v of sim.views.values()) n += v.visits.filter((x) => x.problem && x.k === 0).length
+    return n
+  }, [sim])
+  // Cache of "what if" simulations while dragging, keyed by stand and start.
+  const whatIf = useRef<{ key: string; landings: number; wait: number } | null>(null)
 
   const fit = () => {
     const el = scrollRef.current
@@ -86,15 +86,35 @@ export default function App() {
     const lane = el?.closest('[data-lane]') as HTMLElement | null
     if (lane) {
       const rect = lane.getBoundingClientRect()
-      const cyc = Math.max(cycleOf(d.flight), 1)
-      const raw = (d.x - rect.left) / pps - d.offsetSec - d.k * cyc
+      const raw = (d.x - rect.left) / pps - d.offsetSec - d.anchor
       const stand = plan.stands.find((s) => s.id === lane.dataset.lane)!
       const start = resolveStart(plan, d.flight, stand.id, Math.max(0, Math.round(raw / SNAP) * SNAP))
       const problem = stand.locked ? 'Locked' : !fits(d.flight.level, stand.level) ? 'Too big' : null
-      return { ...d, preview: { flight: d.flight, standId: stand.id, start, problem }, overUnplace: false }
+      // What placing it here does to the whole airport over the simulated hours.
+      const key = `${d.flight.id}:${stand.id}:${start}`
+      if (!problem && whatIf.current?.key !== key) {
+        const trial = simulate({
+          ...plan,
+          flights: [
+            ...plan.flights.filter((f) => f.id !== d.flight.id),
+            { ...d.flight, placement: { standId: stand.id, start } },
+          ],
+        })
+        whatIf.current = { key, landings: trial.landingsPerHour - sim.landingsPerHour, wait: trial.waitPerHour - sim.waitPerHour }
+      }
+      const effect = !problem && whatIf.current?.key === key ? whatIf.current : null
+      return {
+        ...d,
+        preview: {
+          flight: d.flight, standId: stand.id, start, problem,
+          landingsDelta: effect?.landings ?? 0, waitDelta: effect?.wait ?? 0,
+          match: !problem && loopsMatch(plan, d.flight, stand.id),
+        },
+        overUnplace: false,
+      }
     }
     return { ...d, preview: null, overUnplace: !!el?.closest('[data-unplace]') }
-  }, [plan, pps])
+  }, [plan, pps, sim])
 
   // Latest values for the window listeners, which live outside React's render cycle.
   const locateRef = useRef(locate)
@@ -123,11 +143,11 @@ export default function App() {
   const finishRef = useRef(finishDrag)
   useLayoutEffect(() => { finishRef.current = finishDrag })
 
-  const beginDrag = (e: RPointerEvent, flight: Flight, k: number, offsetSec: number) => {
+  const beginDrag = (e: RPointerEvent, flight: Flight, anchor: number, offsetSec: number) => {
     if (e.button !== 0) return
     e.preventDefault()
     updateDrag({
-      flight, k, offsetSec, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY,
+      flight, anchor, offsetSec, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY,
       active: false, preview: null, overUnplace: false,
     })
     const move = (ev: PointerEvent) => {
@@ -156,10 +176,10 @@ export default function App() {
     window.addEventListener('keydown', key)
   }
 
-  const onChipDown = (e: RPointerEvent, flight: Flight, k: number) => {
+  const onChipDown = (e: RPointerEvent, flight: Flight, anchor: number) => {
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
     const offset = (e.clientX - rect.left) / pps
-    beginDrag(e, flight, k, Math.min(offset, flight.ground))
+    beginDrag(e, flight, anchor, Math.min(offset, flight.ground))
   }
   const onItemDown = (e: RPointerEvent, flight: Flight) => {
     if ((e.target as HTMLElement).closest('button, input, select')) return
@@ -263,16 +283,26 @@ export default function App() {
           <h1>Stand Planner</h1>
         </div>
 
-        <div className="stats">
-          <span><b>{plan.flights.length}</b> flights</span>
-          <span><b>{stats.placed}</b> on stands</span>
-          <span className={stats.clashes ? 'bad' : ''}>
-            <b>{stats.clashes ? fmtDur(stats.lost) : '0'}</b> {stats.clashes ? 'lost to clashes' : 'clashes'}
+        <div className="stats" title={`Simulated over ${SIM_HOURS} game hours`}>
+          <span title="Landings per game hour across the airport"><b>{sim.landingsPerHour.toFixed(1)}</b> landings/h</span>
+          <span title="Average share of time the stands in use are occupied or blocked. The rest is idle gaps.">
+            <b>{Math.round(sim.use * 100)}%</b> stand use
           </span>
-          {stats.bad > 0 && <span className="bad"><b>{stats.bad}</b> on locked or too-small stands</span>}
+          <span className={sim.waitPerHour >= 1 ? 'bad' : ''} title="Time planes spend holding for a stand, per game hour">
+            <b>{fmtDur(sim.waitPerHour)}</b> hold/h
+          </span>
+          {bad > 0 && <span className="bad"><b>{bad}</b> on locked or too-small stands</span>}
         </div>
 
         <div className="actions">
+          <label className="zoom" title="How much of the simulated schedule to show">
+            <span>Show</span>
+            <select value={viewSec} onChange={(e) => setViewSec(+e.target.value)}>
+              {[1800, 3600, 7200, 14400, 28800, 43200].map((v) => (
+                <option key={v} value={v}>{v < 3600 ? `${v / 60} min` : `${v / 3600} h`}</option>
+              ))}
+            </select>
+          </label>
           <label className="zoom" title="Zoom">
             <span>Zoom</span>
             <input type="range" min={-4} max={3} step={0.25} value={zoom} onChange={(e) => setZoom(+e.target.value)} />
@@ -309,7 +339,7 @@ export default function App() {
         <section className="board">
           <Timeline
             plan={plan}
-            views={views}
+            views={sim.views}
             length={length}
             pps={pps}
             selectedId={selectedId}
@@ -332,6 +362,7 @@ export default function App() {
           unplaceHover={!!drag?.active && drag.overUnplace && !!drag.flight.placement}
           otherAirports={ws.airports.filter((a) => a.id !== plan.id).map((a) => ({ id: a.id, name: a.name, count: a.flights.length }))}
           copyFrom={copyFrom}
+          flightWait={sim.flightWait}
         />
       </main>
 
@@ -354,9 +385,10 @@ function Legend() {
         {(['A', 'B', 'C', 'D', 'E', 'F', 'G'] as const).map((l) => <span key={l} className={`lvl-badge lvl-${l}`}>{l}</span>)}
       </span>
       <span><i className="sw sw-repeat" /> Return visit</span>
+      <span><i className="sw sw-hold" /> Holding for a free stand</span>
       <span><i className="sw sw-blocked" /> Blocked by an overlapping stand</span>
-      <span><i className="sw sw-clash" /> Clash, time lost</span>
-      <span className="muted">Each stand shows one full round, until every flight on it has come back.</span>
+      <span><i className="sw sw-match" /> Loops match (while dragging)</span>
+      <span className="muted">Simulated over {SIM_HOURS} game hours. Planes hold for busy stands; idle gaps are lost capacity too.</span>
     </footer>
   )
 }
