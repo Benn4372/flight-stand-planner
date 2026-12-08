@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent, type RefObject } from 'react'
 import { Flag } from './Flag'
+import { countryOf } from './geo'
 import {
-  LEVELS, cycleOf, countryOf, fits, fmtClock, fmtDur, loopsMatch, uid,
+  LEVELS, cycleOf, fits, fmtClock, fmtDur, loopsMatch, uid,
   type EditAction, type Flight, type Level, type Plan, type Stand, type StandView, type Visit,
 } from './model'
 

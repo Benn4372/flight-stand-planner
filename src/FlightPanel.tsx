@@ -1,8 +1,9 @@
 import { useState, type PointerEvent as RPointerEvent } from 'react'
+import { AutoArrange } from './AutoArrange'
 import { Flag } from './Flag'
-import { COUNTRIES, countryForAirport } from './geo'
+import { COUNTRIES, countryForAirport, countryOf } from './geo'
 import {
-  LEVELS, countryOf, fits, fmtClock, fmtDur, parseDur, resolveStart, uid,
+  LEVELS, fits, fmtClock, fmtDur, parseDur, resolveStart, uid,
   type EditAction, type Flight, type Level, type Plan,
 } from './model'
 
@@ -80,6 +81,8 @@ export function FlightPanel({ plan, selectedId, creating, setSelected, setCreati
           ))}
         </select>
       )}
+
+      {plan.flights.length >= 2 && <AutoArrange key={plan.id} plan={plan} dispatch={dispatch} />}
 
       <div className={'flight-lists' + (unplaceHover ? ' unplace-hover' : '')} data-unplace="1">
         <h3>Not placed <span className="count">{unplaced.length}</span></h3>

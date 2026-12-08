@@ -1,5 +1,3 @@
-import { countryForAirport } from './geo'
-
 export const LEVELS = ['A', 'B', 'C', 'D', 'E', 'F', 'G'] as const
 export type Level = (typeof LEVELS)[number]
 
@@ -58,7 +56,6 @@ export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().to
 export const levelIndex = (l: Level) => LEVELS.indexOf(l)
 export const fits = (flight: Level, stand: Level) => levelIndex(flight) <= levelIndex(stand)
 export const cycleOf = (f: Flight) => f.ground + f.trip
-export const countryOf = (f: Flight) => f.country ?? countryForAirport(f.airport)
 
 /**
  * Default layout: stands 1-10 (up to C), combined stands 2A..10A (up to D)
@@ -239,6 +236,31 @@ export function simulate(plan: Plan, hours = SIM_HOURS): SimResult {
     waitPerHour: totalWait / hours,
     use: useCount ? useSum / useCount : 0,
   }
+}
+
+/**
+ * Lean version of simulate() that only totals holding, for the optimizer:
+ * seconds of holding per game hour across all placed flights.
+ */
+export function holdPerHour(plan: Plan, hours = SIM_HOURS): number {
+  const horizon = hours * 3600
+  const nb = new Map(plan.stands.map((s) => [s.id, neighbours(plan.stands, s.id).map((n) => n.id)]))
+  const busyUntil = new Map(plan.stands.map((s) => [s.id, 0]))
+  const live = plan.flights
+    .filter((f) => f.placement && busyUntil.has(f.placement.standId))
+    .map((f) => ({ f, sid: f.placement!.standId, nbs: nb.get(f.placement!.standId)!, next: f.placement!.start }))
+  let wait = 0
+  for (;;) {
+    let cur: (typeof live)[number] | null = null
+    for (const l of live) if (l.next < horizon && (!cur || l.next < cur.next)) cur = l
+    if (!cur) break
+    let land = Math.max(cur.next, busyUntil.get(cur.sid)!)
+    for (const n of cur.nbs) land = Math.max(land, busyUntil.get(n)!)
+    busyUntil.set(cur.sid, land + cur.f.ground)
+    wait += land - cur.next
+    cur.next = land + cur.f.ground + cur.f.trip
+  }
+  return wait / hours
 }
 
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a)

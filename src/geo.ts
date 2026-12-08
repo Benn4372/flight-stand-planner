@@ -1,3 +1,5 @@
+import type { Flight } from './model'
+
 // European countries (ISO 3166-1 alpha-2, lowercase to match flag-icons file names)
 export const COUNTRIES: Record<string, string> = {
   al: 'Albania', ad: 'Andorra', am: 'Armenia', at: 'Austria', az: 'Azerbaijan',
@@ -65,6 +67,9 @@ for (const [cc, codes] of Object.entries(AIRPORTS_BY_COUNTRY)) {
 export function countryForAirport(code: string): string | null {
   return AIRPORT_COUNTRY[code.trim().toUpperCase()] ?? null
 }
+
+/** A flight's country: the manual choice, or looked up from its airport code. */
+export const countryOf = (f: Flight) => f.country ?? countryForAirport(f.airport)
 
 // Flag images (square versions, shown as circles). Only European flags are bundled.
 const flagModules = import.meta.glob(
