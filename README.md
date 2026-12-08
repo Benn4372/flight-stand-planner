@@ -9,6 +9,10 @@ Stands run down the left, game time runs along the top, and each flight is a chi
 
 - **Airports** each get a tab with their own stands, flights and plan. **+ Airport** adds one with the default layout;
   double-click a tab to rename it.
+- **Copy flights from another airport** (under **+ New flight**) brings every flight from that airport into this one.
+  Flights already here (same code) are skipped. A flight keeps its stand and arrival time if this airport has an unlocked
+  stand with the same name that's big enough (nudged to the nearest free gap if needed); otherwise it arrives unplaced.
+  Undo reverses it.
 - **Default layout:** stands 1–10 (planes up to C); combined stands 2A, 4A, 6A, 8A, 10A (up to D), each covering the
   two stands under it (2A covers 1 and 2); and stand 11 (up to D, covers nothing).
 - **Stands:** hover a stand and click the padlock to lock it until you've unlocked it in the game. Locked stands are greyed

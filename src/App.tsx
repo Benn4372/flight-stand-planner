@@ -3,7 +3,7 @@ import { AirportTabs } from './AirportTabs'
 import { FlightPanel } from './FlightPanel'
 import { LABEL_W, Timeline, type DragPreview } from './Timeline'
 import {
-  SNAP, computeStands, cycleOf, fits, fmtDur, resolveStart, timelineLength, toWorkspace,
+  SNAP, computeStands, copyFlights, cycleOf, fits, fmtDur, resolveStart, timelineLength, toWorkspace,
   type EditAction, type Flight, type Plan, type Workspace,
 } from './model'
 import { fileName, useWorkspaceStore, writePlanFile } from './store'
@@ -197,6 +197,17 @@ export default function App() {
     return () => cancelAnimationFrame(raf)
   }, [active, locate, updateDrag])
 
+  const copyFrom = (sourceId: string) => {
+    const source = ws.airports.find((a) => a.id === sourceId)
+    if (!source) return
+    const r = copyFlights(source, plan)
+    if (r.added) dispatch({ type: 'edit', fn: () => r.plan })
+    const parts = [`Copied ${r.added} flight${r.added === 1 ? '' : 's'} from ${source.name}`]
+    if (r.added) parts.push(`${r.placed} kept their stand`)
+    if (r.skipped) parts.push(`${r.skipped} already here`)
+    flash(parts.join(' · '))
+  }
+
   /* ---------- undo / save / import ---------- */
 
   const undo = useCallback(() => {
@@ -319,6 +330,8 @@ export default function App() {
           dispatch={dispatch}
           onItemDown={onItemDown}
           unplaceHover={!!drag?.active && drag.overUnplace && !!drag.flight.placement}
+          otherAirports={ws.airports.filter((a) => a.id !== plan.id).map((a) => ({ id: a.id, name: a.name, count: a.flights.length }))}
+          copyFrom={copyFrom}
         />
       </main>
 

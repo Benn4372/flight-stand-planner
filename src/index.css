@@ -350,3 +350,5 @@ input:disabled { opacity: 0.45; }
 .pop-check input { accent-color: var(--sign); }
 .link { border: none; background: none; padding: 0; cursor: pointer; font-size: 12px; text-decoration: underline; color: var(--muted); }
 .link.danger { color: var(--lvl-E); }
+.copy-from { width: 100%; margin-top: -6px; font-size: 12.5px; color: var(--muted); background: transparent; border-style: dashed; cursor: pointer; }
+.copy-from:hover { color: var(--text); border-color: var(--muted); }

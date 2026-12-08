@@ -15,11 +15,13 @@ interface Props {
   dispatch: (a: EditAction) => void
   onItemDown: (e: RPointerEvent, flight: Flight) => void
   unplaceHover: boolean
+  otherAirports: { id: string; name: string; count: number }[]
+  copyFrom: (airportId: string) => void
 }
 
 const sortedCountries = Object.entries(COUNTRIES).sort((a, b) => a[1].localeCompare(b[1]))
 
-export function FlightPanel({ plan, selectedId, creating, setSelected, setCreating, dispatch, onItemDown, unplaceHover }: Props) {
+export function FlightPanel({ plan, selectedId, creating, setSelected, setCreating, dispatch, onItemDown, unplaceHover, otherAirports, copyFrom }: Props) {
   const selected = plan.flights.find((f) => f.id === selectedId) ?? null
   const unplaced = plan.flights.filter((f) => !f.placement)
   const placed = plan.flights.filter((f) => f.placement)
@@ -61,6 +63,19 @@ export function FlightPanel({ plan, selectedId, creating, setSelected, setCreati
         />
       ) : (
         <button className="btn primary block" onClick={() => { setSelected(null); setCreating(true) }}>+ New flight</button>
+      )}
+      {otherAirports.some((a) => a.count > 0) && (
+        <select
+          className="copy-from"
+          value=""
+          onChange={(e) => { if (e.target.value) copyFrom(e.target.value) }}
+          title="Copy every flight from another airport into this one"
+        >
+          <option value="">Copy flights from another airport…</option>
+          {otherAirports.filter((a) => a.count > 0).map((a) => (
+            <option key={a.id} value={a.id}>{a.name} ({a.count} flights)</option>
+          ))}
+        </select>
       )}
 
       <div className={'flight-lists' + (unplaceHover ? ' unplace-hover' : '')} data-unplace="1">

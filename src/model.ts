@@ -285,3 +285,29 @@ export function toWorkspace(x: unknown): Workspace | null {
   if (isOldPlan(x)) return { version: 3, airports: [fixPlan(x, x.version !== 2)] }
   return null
 }
+
+/**
+ * Copy every flight from one airport into another. Flights whose code is already
+ * there are skipped. A flight keeps its stand and arrival time when the target has
+ * an unlocked stand with the same name that's big enough (nudged to the nearest
+ * free gap if needed); otherwise it arrives unplaced.
+ */
+export function copyFlights(from: Plan, to: Plan): { plan: Plan; added: number; placed: number; skipped: number } {
+  const codes = new Set(to.flights.map((f) => f.code))
+  let plan = to
+  let added = 0, placed = 0, skipped = 0
+  for (const f of from.flights) {
+    if (codes.has(f.code)) { skipped++; continue }
+    codes.add(f.code)
+    const oldStand = f.placement && from.stands.find((s) => s.id === f.placement!.standId)
+    const stand = oldStand && plan.stands.find((s) => s.name === oldStand.name && !s.locked && fits(f.level, s.level))
+    const copy: Flight = { ...f, id: uid(), placement: null }
+    if (stand && f.placement) {
+      copy.placement = { standId: stand.id, start: resolveStart(plan, copy, stand.id, f.placement.start) }
+      placed++
+    }
+    plan = { ...plan, flights: [...plan.flights, copy] }
+    added++
+  }
+  return { plan, added, placed, skipped }
+}
