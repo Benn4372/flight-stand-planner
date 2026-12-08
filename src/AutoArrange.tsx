@@ -40,7 +40,7 @@ export function AutoArrange({ plan, dispatch }: { plan: Plan; dispatch: (a: Edit
 
   if (state.kind === 'idle') {
     return (
-      <button className="btn ghost block auto-btn" onClick={start} title="Search for the stands and times with the least holding">
+      <button className="btn ghost block auto-btn" onClick={start} title="Search for the stands and landing order with the most landings per hour">
         Auto-arrange stands
       </button>
     )
@@ -56,18 +56,21 @@ export function AutoArrange({ plan, dispatch }: { plan: Plan; dispatch: (a: Edit
   }
 
   const { result: r } = state
-  const better = r.before.random - r.after.random >= 1 || r.newlyPlaced > 0
+  const better = r.after.landingsAnyTiming - r.before.landingsAnyTiming >= 0.05 || r.newlyPlaced > 0
   return (
     <div className="auto-card">
       <div className="auto-head">{better ? 'Found a better layout' : 'Your layout is already about as good as it gets'}</div>
       <table className="auto-table">
-        <thead><tr><th>Hold per hour</th><th>Now</th><th>New</th></tr></thead>
+        <thead><tr><th></th><th>Now</th><th>New</th></tr></thead>
         <tbody>
-          <tr title="Scored over many random arrival times, since you can't choose them exactly in the game">
-            <td>Stands only</td><td>{fmtDur(r.before.random)}</td><td className="good">{fmtDur(r.after.random)}</td>
+          <tr title="Landings per game hour as the board shows it (same as the header)">
+            <td>Landings/h</td><td>{r.before.landings.toFixed(2)}</td><td className="good">{r.after.landings.toFixed(2)}</td>
           </tr>
-          <tr title="As the board will show it (same as the hold/h in the header)">
-            <td>On the board</td><td>{fmtDur(r.before.exact)}</td><td className="good">{fmtDur(r.after.exact)}</td>
+          <tr title="Expected landings per hour whatever the arrival times turn out to be, since you can't choose them exactly in the game">
+            <td>…any timing</td><td>{r.before.landingsAnyTiming.toFixed(2)}</td><td className="good">{r.after.landingsAnyTiming.toFixed(2)}</td>
+          </tr>
+          <tr title="Holding per game hour as the board shows it">
+            <td>Hold/h</td><td>{fmtDur(r.before.hold)}</td><td>{fmtDur(r.after.hold)}</td>
           </tr>
         </tbody>
       </table>

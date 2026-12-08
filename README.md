@@ -39,11 +39,13 @@ Stands run down the left, game time runs along the top, and each flight is a chi
 - **While dragging**, stands where the flight's loop fits everything already there (no holding, ever) are tinted green,
   and the preview shows what dropping it there does to the whole airport, e.g. `+2.5 landings/h · +0:40 hold/h`.
   A bit of holding can be worth it if it fills a gap.
-- **Auto-arrange stands** (in the flight panel) searches for the stands and arrival times with the least holding, using
-  only unlocked stands a plane fits. Because you can't pick exact arrival times in the game, stands are chosen by
-  scoring them against many random arrival times. Then first landings are packed back to back from 0:00 on each stand
-  (no plane is held at an empty stand), and only the landing order is searched. The result card shows hold per hour
-  now vs. new, both for the stands alone and as the board will show it. Nothing changes until you press **Apply**
+- **Auto-arrange stands** (in the flight panel) searches for the stands and landing order with the **most landings per
+  hour**, using only unlocked stands a plane fits. Every second a plane holds costs it 1/loop of a landing, so holding a
+  short-loop flight counts for more than holding a long-loop one; the search minimises landings lost, not seconds held.
+  Because you can't pick exact arrival times in the game, stands are chosen by scoring them against many random arrival
+  times. Then every plane lands as soon as possible: first landings go back to back from 0:00 on each stand, waiting for
+  a first slot counts as lost landings, and the order on each stand is searched. The result card compares landings/h
+  (on the board, and expected whatever the timing) and hold/h, now vs. new. Nothing changes until you press **Apply**
   (Undo reverts it); **Try again** runs a fresh search. It runs in the background and takes a second or two.
 - **Chips can't overlap on their first visit.** Drop a chip on top of another, or into blocked time, and it slides to
   the nearest free gap. Drag any visit to move the whole flight.

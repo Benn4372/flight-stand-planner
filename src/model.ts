@@ -239,17 +239,18 @@ export function simulate(plan: Plan, hours = SIM_HOURS): SimResult {
 }
 
 /**
- * Lean version of simulate() that only totals holding, for the optimizer:
- * seconds of holding per game hour across all placed flights.
+ * Lean version of simulate() for the optimizer. Returns seconds of holding per
+ * game hour, and how many landings per hour that holding costs: a flight that
+ * holds w seconds over the run loses w / loop of a landing, so holding hurts
+ * short-loop flights most.
  */
-export function holdPerHour(plan: Plan, hours = SIM_HOURS): number {
+export function holdStats(plan: Plan, hours = SIM_HOURS): { hold: number; lost: number } {
   const horizon = hours * 3600
   const nb = new Map(plan.stands.map((s) => [s.id, neighbours(plan.stands, s.id).map((n) => n.id)]))
   const busyUntil = new Map(plan.stands.map((s) => [s.id, 0]))
   const live = plan.flights
     .filter((f) => f.placement && busyUntil.has(f.placement.standId))
-    .map((f) => ({ f, sid: f.placement!.standId, nbs: nb.get(f.placement!.standId)!, next: f.placement!.start }))
-  let wait = 0
+    .map((f) => ({ f, sid: f.placement!.standId, nbs: nb.get(f.placement!.standId)!, next: f.placement!.start, wait: 0 }))
   for (;;) {
     let cur: (typeof live)[number] | null = null
     for (const l of live) if (l.next < horizon && (!cur || l.next < cur.next)) cur = l
@@ -257,11 +258,16 @@ export function holdPerHour(plan: Plan, hours = SIM_HOURS): number {
     let land = Math.max(cur.next, busyUntil.get(cur.sid)!)
     for (const n of cur.nbs) land = Math.max(land, busyUntil.get(n)!)
     busyUntil.set(cur.sid, land + cur.f.ground)
-    wait += land - cur.next
+    cur.wait += land - cur.next
     cur.next = land + cur.f.ground + cur.f.trip
   }
-  return wait / hours
+  let hold = 0, lost = 0
+  for (const l of live) { hold += l.wait; lost += l.wait / Math.max(cycleOf(l.f), 1) }
+  return { hold: hold / hours, lost: lost / hours }
 }
+
+/** Seconds of holding per game hour across all placed flights. */
+export const holdPerHour = (plan: Plan, hours = SIM_HOURS) => holdStats(plan, hours).hold
 
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a)
 
