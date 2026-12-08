@@ -56,6 +56,7 @@ export default function App() {
   const [creating, setCreating] = useState(false)
   const [drag, setDrag] = useState<Drag | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+  const [focus, setFocus] = useState(false)
   const dragRef = useRef<Drag | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -264,23 +265,45 @@ export default function App() {
     }
   }
 
+  /* ---------- full-screen schedule ---------- */
+
+  const toggleFocus = useCallback(() => {
+    if (!focus) {
+      setFocus(true)
+      // Real full screen where the browser allows it; the focus view works either way.
+      document.documentElement.requestFullscreen?.().catch(() => {})
+    } else {
+      setFocus(false)
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+    }
+  }, [focus])
+  // Leaving browser full screen (Esc) leaves the focus view too.
+  useEffect(() => {
+    const onChange = () => { if (!document.fullscreenElement) setFocus(false) }
+    document.addEventListener('fullscreenchange', onChange)
+    return () => document.removeEventListener('fullscreenchange', onChange)
+  }, [])
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
       if (t.closest('input, select, textarea')) return
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo() }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); document.getElementById('save-btn')?.click() }
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); toggleFocus() }
+      if (e.key === 'Escape' && focus && !dragRef.current) toggleFocus()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [undo])
+  }, [undo, toggleFocus, focus])
 
   const savedLabel = savedAt
     ? `Saved ${new Date(savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
     : 'Never saved'
 
   return (
-    <div className={'app' + (drag?.active ? ' dragging' : '')}>
+    <div className={'app' + (drag?.active ? ' dragging' : '') + (focus ? ' focus' : '')}>
+      {!focus && <>
       <header className="topbar">
         <div className="brand">
           <span className="brand-mark" aria-hidden>
@@ -314,6 +337,7 @@ export default function App() {
             <input type="range" min={ZOOM_MIN} max={ZOOM_MAX} step={0.25} value={zoom} onChange={(e) => setZoom(+e.target.value)} />
           </label>
           <button className="btn ghost small" onClick={fit} title="Fit the whole timeline on screen">Fit</button>
+          <button className="btn ghost small" onClick={toggleFocus} title="Full-screen schedule, nothing else (F)">⛶ Full screen</button>
           <button className="btn ghost" onClick={undo} disabled={!past.length} title="Undo (Ctrl+Z). History clears when you save.">
             ↶ Undo
           </button>
@@ -340,6 +364,7 @@ export default function App() {
         select={(id) => { setCurrentId(id); setSelectedId(null); setCreating(false) }}
         dispatch={wsDispatch}
       />
+      </>}
 
       <main className="main">
         <section className="board">
@@ -355,9 +380,9 @@ export default function App() {
             dispatch={dispatch}
             onChipDown={onChipDown}
           />
-          <Legend />
+          {!focus && <Legend />}
         </section>
-        <FlightPanel
+        {!focus && <FlightPanel
           plan={plan}
           selectedId={selectedId}
           creating={creating}
@@ -369,8 +394,21 @@ export default function App() {
           otherAirports={ws.airports.filter((a) => a.id !== plan.id).map((a) => ({ id: a.id, name: a.name, count: a.flights.length }))}
           copyFrom={copyFrom}
           flightWait={sim.flightWait}
-        />
+        />}
       </main>
+
+      {focus && (
+        <div className="focus-bar">
+          <span className="focus-name">{plan.name}</span>
+          <span title="Landings per game hour"><b>{sim.landingsPerHour.toFixed(1)}</b>/h</span>
+          <label className="zoom" title="Zoom">
+            <input type="range" min={ZOOM_MIN} max={ZOOM_MAX} step={0.25} value={zoom} onChange={(e) => setZoom(+e.target.value)} />
+          </label>
+          <button className="btn ghost small" onClick={fit} title="Fit the timeline on screen">Fit</button>
+          <button className="btn ghost small" onClick={undo} disabled={!past.length} title="Undo (Ctrl+Z)">↶</button>
+          <button className="btn primary small" onClick={toggleFocus} title="Back to the full planner (Esc or F)">Exit</button>
+        </div>
+      )}
 
       {drag?.active && !drag.preview && (
         <div className={`drag-ghost lvl-${drag.flight.level}`} style={{ left: drag.x + 12, top: drag.y + 12 }}>

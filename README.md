@@ -59,6 +59,9 @@ All times are game time in **minutes:seconds**. Hours are the exception, so they
 (`75:00` is an hour and a quarter). Type `2:30` (2 min 30 s), `2m 30s`, `45s`, or a bare number of minutes (`3`).
 Placement snaps to 5 seconds. Use **Fit** to zoom the whole timeline onto the screen.
 
+**Full screen** (or press `F`) shows only the schedule, with a small bar in the corner for zoom, Fit,
+undo and Exit. `Esc` or `F` brings the rest back. Drag and drop still works there.
+
 ### Saving
 
 - Your work is kept in the browser automatically, so a refresh never loses it.
