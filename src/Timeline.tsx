@@ -8,6 +8,7 @@ import type { Action } from './store'
 
 export const ROW_H = 54
 export const LABEL_W = 168
+const TICK_STEPS = [5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600]
 
 export interface DragPreview {
   flight: Flight
@@ -20,7 +21,7 @@ interface Props {
   plan: Plan
   occ: Map<string, Occurrence[]>
   length: number
-  ppm: number
+  pps: number
   selectedId: string | null
   draggingId: string | null
   preview: DragPreview | null
@@ -29,14 +30,16 @@ interface Props {
   onChipDown: (e: RPointerEvent, flight: Flight, k: number) => void
 }
 
-export function Timeline({ plan, occ, length, ppm, selectedId, draggingId, preview, scrollRef, dispatch, onChipDown }: Props) {
+export function Timeline({ plan, occ, length, pps, selectedId, draggingId, preview, scrollRef, dispatch, onChipDown }: Props) {
   const [editing, setEditing] = useState<string | null>(null)
   const dragFlight = draggingId ? plan.flights.find((f) => f.id === draggingId) : null
-  const width = length * ppm
+  const width = length * pps
 
+  // Pick tick spacing (in seconds) that stays readable at the current zoom.
+  const minor = TICK_STEPS.find((t) => t * pps >= 14) ?? 3600
+  const major = TICK_STEPS.find((t) => t * pps >= 72 && t % minor === 0) ?? 3600
   const ticks: number[] = []
-  const tickStep = ppm >= 4 ? 15 : ppm >= 2 ? 30 : 60
-  for (let t = 0; t <= length; t += tickStep) ticks.push(t)
+  for (let t = 0; t <= length; t += minor) ticks.push(t)
 
   const addStand = () => {
     const used = new Set(plan.stands.map((s) => s.name))
@@ -55,8 +58,8 @@ export function Timeline({ plan, occ, length, ppm, selectedId, draggingId, previ
           <div className="tl-corner">Stand</div>
           <div className="tl-ruler" style={{ width }}>
             {ticks.map((t) => (
-              <div key={t} className={'tick' + (t % 60 === 0 ? ' hour' : '')} style={{ left: t * ppm }}>
-                {t % 60 === 0 || ppm >= 3 ? <span>{fmtClock(t)}</span> : null}
+              <div key={t} className={'tick' + (t % major === 0 ? ' major' : '')} style={{ left: t * pps }}>
+                {t % major === 0 ? <span>{fmtClock(t)}</span> : null}
               </div>
             ))}
           </div>
@@ -78,19 +81,19 @@ export function Timeline({ plan, occ, length, ppm, selectedId, draggingId, previ
               <div
                 className={'tl-lane' + (noFit ? ' no-fit' : '')}
                 data-lane={stand.id}
-                style={{ width, backgroundSize: `${60 * ppm}px 100%, ${15 * ppm}px 100%` }}
+                style={{ width, backgroundSize: `${major * pps}px 100%, ${minor * pps}px 100%` }}
               >
                 {list.map((o) => (
                   <Chip
                     key={o.flight.id + ':' + o.k}
                     o={o}
-                    ppm={ppm}
+                    pps={pps}
                     selected={o.flight.id === selectedId}
                     dimmed={o.flight.id === draggingId}
                     onPointerDown={(e) => onChipDown(e, o.flight, o.k)}
                   />
                 ))}
-                {preview && preview.standId === stand.id && <PreviewChips p={preview} ppm={ppm} />}
+                {preview && preview.standId === stand.id && <PreviewChips p={preview} pps={pps} />}
               </div>
             </div>
           )
@@ -106,15 +109,15 @@ export function Timeline({ plan, occ, length, ppm, selectedId, draggingId, previ
   )
 }
 
-function Chip({ o, ppm, selected, dimmed, onPointerDown }: {
-  o: Occurrence; ppm: number; selected: boolean; dimmed: boolean
+function Chip({ o, pps, selected, dimmed, onPointerDown }: {
+  o: Occurrence; pps: number; selected: boolean; dimmed: boolean
   onPointerDown: (e: RPointerEvent) => void
 }) {
   const f = o.flight
-  const w = Math.max(f.ground * ppm, 6)
+  const w = Math.max(f.ground * pps, 6)
   const cls = ['chip', `lvl-${f.level}`]
   if (o.k > 0) cls.push('repeat')
-  if (o.overlapMin > 0) cls.push('clash')
+  if (o.overlapSec > 0) cls.push('clash')
   if (o.badLevel) cls.push('bad-level')
   if (selected) cls.push('selected')
   if (dimmed) cls.push('dimmed')
@@ -123,11 +126,11 @@ function Chip({ o, ppm, selected, dimmed, onPointerDown }: {
     `Arrives ${fmtClock(o.start)}, leaves ${fmtClock(o.end)} (${fmtDur(f.ground)} on stand)`,
     `Away ${fmtDur(f.trip)} · back every ${fmtDur(cycleOf(f))}`,
     o.k > 0 ? `Return visit #${o.k}` : '',
-    o.overlapMin > 0 ? `⚠ Overlaps ${o.overlapWith.join(', ')} by ${fmtDur(o.overlapMin)}` : '',
+    o.overlapSec > 0 ? `⚠ Overlaps ${o.overlapWith.join(', ')} by ${fmtDur(o.overlapSec)}` : '',
     o.badLevel ? `⚠ Plane ${f.level} is too big for this stand` : '',
   ].filter(Boolean).join('\n')
   return (
-    <div className={cls.join(' ')} style={{ left: o.start * ppm, width: w }} title={tip} onPointerDown={onPointerDown}>
+    <div className={cls.join(' ')} style={{ left: o.start * pps, width: w }} title={tip} onPointerDown={onPointerDown}>
       {w > 22 && <Flag country={countryOf(f)} size={16} />}
       {w > 40 && (
         <div className="chip-text">
@@ -140,12 +143,12 @@ function Chip({ o, ppm, selected, dimmed, onPointerDown }: {
           </div>
         </div>
       )}
-      {(o.overlapMin > 0 || o.badLevel) && <span className="chip-warn">!</span>}
+      {(o.overlapSec > 0 || o.badLevel) && <span className="chip-warn">!</span>}
     </div>
   )
 }
 
-function PreviewChips({ p, ppm }: { p: DragPreview; ppm: number }) {
+function PreviewChips({ p, pps }: { p: DragPreview; pps: number }) {
   const cyc = Math.max(cycleOf(p.flight), 1)
   return (
     <>
@@ -153,7 +156,7 @@ function PreviewChips({ p, ppm }: { p: DragPreview; ppm: number }) {
         <div
           key={k}
           className={'chip preview ' + (p.valid ? `lvl-${p.flight.level}` : 'invalid')}
-          style={{ left: (p.start + k * cyc) * ppm, width: Math.max(p.flight.ground * ppm, 6) }}
+          style={{ left: (p.start + k * cyc) * pps, width: Math.max(p.flight.ground * pps, 6) }}
         >
           {k === 0 && <span className="chip-code">{p.valid ? fmtClock(p.start) : 'Too big'}</span>}
         </div>

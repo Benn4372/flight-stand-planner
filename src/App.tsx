@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { FlightPanel } from './FlightPanel'
-import { Timeline, type DragPreview } from './Timeline'
+import { LABEL_W, Timeline, type DragPreview } from './Timeline'
 import {
-  SNAP, cycleOf, fits, isPlan, occurrencesForStand, resolveStart, timelineLength,
+  SNAP, cycleOf, fits, fmtDur, isPlan, upgradePlan, occurrencesForStand, resolveStart, timelineLength,
   type Flight, type Occurrence,
 } from './model'
 import { fileName, usePlanStore, writePlanFile } from './store'
@@ -11,7 +11,7 @@ interface Drag {
   flight: Flight
   /** Which visit was grabbed (0 = first) and how far into it, in minutes. */
   k: number
-  offsetMin: number
+  offsetSec: number
   startX: number
   startY: number
   x: number
@@ -23,7 +23,8 @@ interface Drag {
 
 export default function App() {
   const { plan, past, dirty, savedAt, dispatch } = usePlanStore()
-  const [ppm, setPpm] = useState(5)
+  const [zoom, setZoom] = useState(0)
+  const pps = 2 ** zoom
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [drag, setDrag] = useState<Drag | null>(null)
@@ -41,11 +42,18 @@ export default function App() {
   const stats = useMemo(() => {
     let clashes = 0, lost = 0, bad = 0
     for (const list of occ.values()) for (const o of list) {
-      if (o.overlapMin > 0) { clashes++; lost += o.overlapMin }
+      if (o.overlapSec > 0) { clashes++; lost += o.overlapSec }
       if (o.badLevel && o.k === 0) bad++
     }
     return { clashes, lost: lost / 2, bad, placed: plan.flights.filter((f) => f.placement).length }
   }, [occ, plan.flights])
+
+  const fit = () => {
+    const el = scrollRef.current
+    if (!el) return
+    const target = (el.clientWidth - LABEL_W - 16) / length
+    setZoom(Math.min(3, Math.max(-4, Math.floor(Math.log2(target) * 4) / 4)))
+  }
 
   const flash = (msg: string) => {
     setToast(msg)
@@ -62,13 +70,13 @@ export default function App() {
     if (lane) {
       const rect = lane.getBoundingClientRect()
       const cyc = Math.max(cycleOf(d.flight), 1)
-      const raw = (d.x - rect.left) / ppm - d.offsetMin - d.k * cyc
+      const raw = (d.x - rect.left) / pps - d.offsetSec - d.k * cyc
       const stand = plan.stands.find((s) => s.id === lane.dataset.lane)!
       const start = resolveStart(plan.flights, d.flight, stand.id, Math.max(0, Math.round(raw / SNAP) * SNAP))
       return { ...d, preview: { flight: d.flight, standId: stand.id, start, valid: fits(d.flight.level, stand.level) }, overUnplace: false }
     }
     return { ...d, preview: null, overUnplace: !!el?.closest('[data-unplace]') }
-  }, [plan, ppm])
+  }, [plan, pps])
 
   // Latest values for the window listeners, which live outside React's render cycle.
   const locateRef = useRef(locate)
@@ -94,11 +102,11 @@ export default function App() {
   const finishRef = useRef(finishDrag)
   useLayoutEffect(() => { finishRef.current = finishDrag })
 
-  const beginDrag = (e: RPointerEvent, flight: Flight, k: number, offsetMin: number) => {
+  const beginDrag = (e: RPointerEvent, flight: Flight, k: number, offsetSec: number) => {
     if (e.button !== 0) return
     e.preventDefault()
     updateDrag({
-      flight, k, offsetMin, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY,
+      flight, k, offsetSec, startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY,
       active: false, preview: null, overUnplace: false,
     })
     const move = (ev: PointerEvent) => {
@@ -129,7 +137,7 @@ export default function App() {
 
   const onChipDown = (e: RPointerEvent, flight: Flight, k: number) => {
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    const offset = (e.clientX - rect.left) / ppm
+    const offset = (e.clientX - rect.left) / pps
     beginDrag(e, flight, k, Math.min(offset, flight.ground))
   }
   const onItemDown = (e: RPointerEvent, flight: Flight) => {
@@ -184,7 +192,7 @@ export default function App() {
     try {
       const parsed = JSON.parse(await file.text())
       if (!isPlan(parsed)) throw new Error('bad')
-      dispatch({ type: 'load', plan: parsed })
+      dispatch({ type: 'load', plan: upgradePlan(parsed) })
       setSelectedId(null)
       flash(`Loaded ${file.name}. Press Save to keep it.`)
     } catch {
@@ -221,7 +229,7 @@ export default function App() {
           <span><b>{plan.flights.length}</b> flights</span>
           <span><b>{stats.placed}</b> on stands</span>
           <span className={stats.clashes ? 'bad' : ''}>
-            <b>{stats.clashes ? `${Math.round(stats.lost)}m` : '0'}</b> {stats.clashes ? 'lost to clashes' : 'clashes'}
+            <b>{stats.clashes ? fmtDur(stats.lost) : '0'}</b> {stats.clashes ? 'lost to clashes' : 'clashes'}
           </span>
           {stats.bad > 0 && <span className="bad"><b>{stats.bad}</b> on too-small stands</span>}
         </div>
@@ -229,8 +237,9 @@ export default function App() {
         <div className="actions">
           <label className="zoom" title="Zoom">
             <span>Zoom</span>
-            <input type="range" min={1} max={10} step={0.5} value={ppm} onChange={(e) => setPpm(+e.target.value)} />
+            <input type="range" min={-4} max={3} step={0.25} value={zoom} onChange={(e) => setZoom(+e.target.value)} />
           </label>
+          <button className="btn ghost small" onClick={fit} title="Fit the whole timeline on screen">Fit</button>
           <button className="btn ghost" onClick={undo} disabled={!past.length} title="Undo (Ctrl+Z). History clears when you save.">
             ↶ Undo
           </button>
@@ -257,7 +266,7 @@ export default function App() {
             plan={plan}
             occ={occ}
             length={length}
-            ppm={ppm}
+            pps={pps}
             selectedId={selectedId}
             draggingId={drag?.active ? drag.flight.id : null}
             preview={drag?.active ? drag.preview : null}

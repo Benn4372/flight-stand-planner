@@ -126,9 +126,9 @@ input:disabled { opacity: 0.45; }
 }
 .tl-ruler { position: relative; flex: none; }
 .tick { position: absolute; bottom: 0; height: 6px; border-left: 1px solid var(--line); }
-.tick.hour { height: 12px; border-color: #4a4f57; }
+.tick.major { height: 12px; border-color: #4a4f57; }
 .tick span { position: absolute; bottom: 12px; left: 4px; font-family: var(--mono); font-size: 11px; color: var(--muted); white-space: nowrap; }
-.tick.hour span { color: var(--text); }
+.tick.major span { color: var(--text); }
 
 .tl-row { display: flex; border-bottom: 1px solid var(--line-soft); }
 .stand-label {

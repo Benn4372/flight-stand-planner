@@ -97,15 +97,15 @@ function FlightEditor({ plan, flight, dispatch, close, onCreated }: {
 
   const autoCountry = countryForAirport(airport)
   const effCountry = country || autoCountry
-  const groundMin = parseDur(ground)
-  const tripMin = parseDur(trip)
-  const arriveMin = parseDur(arrive)
+  const groundSec = parseDur(ground)
+  const tripSec = parseDur(trip)
+  const arriveSec = parseDur(arrive)
   const errors: string[] = []
   if (!code.trim()) errors.push('Give the flight a code.')
   if (!/^[A-Z]{3}$/.test(airport)) errors.push('Airport must be 3 letters.')
-  if (!groundMin) errors.push('Time at your airport: try "30m" or "1h 15m".')
-  if (tripMin === null) errors.push('Round trip time: try "2h" or "1:45".')
-  if (standId && arriveMin === null) errors.push('Arrival time: try "1:30".')
+  if (!groundSec) errors.push('Time at your airport: try "0:45" (min:sec) or "2m 30s".')
+  if (tripSec === null) errors.push('Round trip time: try "3:30" (min:sec) or "75:00".')
+  if (standId && arriveSec === null) errors.push('Arrival time: try "1:30" (min:sec).')
   const standOk = !standId || fits(level, plan.stands.find((s) => s.id === standId)?.level ?? 'G')
   if (!standOk) errors.push(`Plane ${level} doesn't fit that stand.`)
 
@@ -117,10 +117,10 @@ function FlightEditor({ plan, flight, dispatch, close, onCreated }: {
       airport,
       country: country || null,
       level,
-      ground: groundMin!,
-      trip: tripMin!,
+      ground: groundSec!,
+      trip: tripSec!,
       placement: standId
-        ? { standId, start: resolveStart(plan.flights, { ...(flight ?? { id: '' }), ground: groundMin! } as Flight, standId, arriveMin!) }
+        ? { standId, start: resolveStart(plan.flights, { ...(flight ?? { id: '' }), ground: groundSec! } as Flight, standId, arriveSec!) }
         : null,
     }
     if (flight) {
@@ -188,16 +188,16 @@ function FlightEditor({ plan, flight, dispatch, close, onCreated }: {
 
       <div className="field-row">
         <label className="field">
-          <span>At your airport</span>
-          <input value={ground} onChange={(e) => setGround(e.target.value)} placeholder="30m" />
+          <span>At your airport (m:ss)</span>
+          <input value={ground} onChange={(e) => setGround(e.target.value)} placeholder="0:45" />
         </label>
         <label className="field">
-          <span>Round trip</span>
-          <input value={trip} onChange={(e) => setTrip(e.target.value)} placeholder="1h 30m" />
+          <span>Round trip (m:ss)</span>
+          <input value={trip} onChange={(e) => setTrip(e.target.value)} placeholder="3:30" />
         </label>
       </div>
-      {groundMin && tripMin !== null ? (
-        <p className="cycle-note">Back on stand every <b>{fmtDur(groundMin + tripMin)}</b></p>
+      {groundSec && tripSec !== null ? (
+        <p className="cycle-note">Back on stand every <b>{fmtDur(groundSec + tripSec)}</b></p>
       ) : null}
 
       <div className="field-row">

@@ -23,8 +23,9 @@ Stands run down the left, game time runs along the top, and each flight is a chi
 
 ### Times
 
-Type times as `30m`, `1h 15m`, `1h15`, `1:15`, `90` (minutes) or `1.5h`. All times are game time.
-Placement snaps to 5 minutes.
+All times are game time in **minutes:seconds**. Hours are the exception, so they're just written as 60+ minutes
+(`75:00` is an hour and a quarter). Type `2:30` (2 min 30 s), `2m 30s`, `45s`, or a bare number of minutes (`3`).
+Placement snaps to 5 seconds. Use **Fit** to zoom the whole timeline onto the screen.
 
 ### Saving
 

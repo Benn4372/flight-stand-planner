@@ -1,5 +1,5 @@
 import { useEffect, useReducer } from 'react'
-import { emptyPlan, isPlan, type Plan } from './model'
+import { emptyPlan, isPlan, upgradePlan, type Plan } from './model'
 
 const WORKING_KEY = 'fsp.working'
 const SAVED_KEY = 'fsp.saved'
@@ -41,7 +41,7 @@ function readJson(key: string): { plan: Plan; at?: number } | null {
     const raw = localStorage.getItem(key)
     if (!raw) return null
     const parsed = JSON.parse(raw)
-    if (isPlan(parsed.plan)) return parsed
+    if (isPlan(parsed.plan)) return { ...parsed, plan: upgradePlan(parsed.plan) }
   } catch {
     /* ignore corrupt storage */
   }
