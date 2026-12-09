@@ -49,7 +49,8 @@ Stands run down the left, game time runs along the top, and each flight is a chi
   short-loop flight counts for more than holding a long-loop one; the search minimises landings lost, not seconds held.
   Because you can't pick exact arrival times in the game, stands are chosen by scoring them against many random arrival
   times. Then every plane lands as soon as possible: first landings go back to back from 0:00 on each stand, waiting for
-  a first slot counts as lost landings, and the order on each stand is searched. The result card compares landings/h
+  a first slot counts as lost landings, and the order on each stand is searched. Flights parked on a stand they can't use (locked, wrong size, no cargo) don't count towards the current score, and a
+  layout that follows the rules is always offered over one that doesn't. The result card compares landings/h
   (on the board, and expected whatever the timing) and hold/h, now vs. new. It only offers a layout that's better: at
   least as many landings/h on both measures and more on one; otherwise it says no better layout was found. Nothing
   changes until you press **Apply**

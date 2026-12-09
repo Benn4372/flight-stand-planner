@@ -17,12 +17,15 @@ export interface ArrangeResult {
   moved: number
   /** Flights that had no stand before and now do. */
   newlyPlaced: number
-  /** Flights with no unlocked stand big enough. */
+  /** Flights with no unlocked stand they're allowed on. */
   unplaceable: string[]
+  /** Flights that were on a stand they can't use (locked, wrong size, no cargo) and now aren't. */
+  fixed: number
   /**
    * True only if the new layout beats the current one: at least as many landings
    * per hour both on the board and for any timing, and clearly more on one of
-   * them. Otherwise plan is the current plan, unchanged.
+   * them. A layout that breaks no rules always beats one that does. Otherwise plan
+   * is the current plan, unchanged.
    */
   improved: boolean
 }
@@ -90,8 +93,13 @@ export function autoArrange(plan: Plan, onProgress: (fraction: number) => void =
     const sim = simulate(p)
     return { landings: sim.landingsPerHour, landingsAnyTiming: ideal(stands) - randomLost(stands, 12), hold: sim.waitPerHour }
   }
-  const currentStands = flights.map((f) => f.placement?.standId ?? null)
-  const before = score(plan, currentStands)
+  // Flights on stands they can't use don't count: their landings aren't real.
+  const standById = new Map(plan.stands.map((s) => [s.id, s]))
+  const broken = (f: Flight) => !!f.placement && !canUse(f, standById.get(f.placement.standId)!)
+  const brokenCount = flights.filter(broken).length
+  const legal: Plan = { ...plan, flights: flights.map((f) => (broken(f) ? { ...f, placement: null } : f)) }
+  const currentStands = legal.flights.map((f) => f.placement?.standId ?? null)
+  const before = score(legal, currentStands)
 
   // ---- Phase 1: choose stands ----
   const RESTARTS = 6, STEPS = Math.max(300, 40 * movable.length)
@@ -102,9 +110,9 @@ export function autoArrange(plan: Plan, onProgress: (fraction: number) => void =
   let bestStands: (string | null)[] = []
   let bestLost = Infinity
   for (let r = 0; r < RESTARTS; r++) {
-    const stands: (string | null)[] = flights.map((f, i) => {
+    const stands: (string | null)[] = flights.map((_, i) => {
       if (!eligible[i].length) return null
-      if (r === 0 && f.placement && eligible[i].includes(f.placement.standId)) return f.placement.standId
+      if (r === 0 && currentStands[i] && eligible[i].includes(currentStands[i]!)) return currentStands[i]
       return eligible[i][Math.floor(rand() * eligible[i].length)]
     })
     let lost = randomLost(stands, SEARCH_HOURS)
@@ -159,18 +167,19 @@ export function autoArrange(plan: Plan, onProgress: (fraction: number) => void =
 
   onProgress(1)
   const after = score(built, bestStands)
-  const improved =
+  const improved = brokenCount > 0 || (
     after.landings >= before.landings - 1e-9 &&
     after.landingsAnyTiming >= before.landingsAnyTiming - 1e-9 &&
-    (after.landings - before.landings >= MIN_GAIN || after.landingsAnyTiming - before.landingsAnyTiming >= MIN_GAIN)
-  if (!improved) return { plan, before, after: before, moved: 0, newlyPlaced: 0, unplaceable, improved }
+    (after.landings - before.landings >= MIN_GAIN || after.landingsAnyTiming - before.landingsAnyTiming >= MIN_GAIN))
+  if (!improved) return { plan, before, after: before, moved: 0, newlyPlaced: 0, unplaceable, fixed: 0, improved }
   return {
     plan: built,
     before,
     after,
-    moved: flights.filter((f, i) => f.placement && bestStands[i] && f.placement.standId !== bestStands[i]).length,
+    moved: flights.filter((f, i) => !broken(f) && f.placement && bestStands[i] && f.placement.standId !== bestStands[i]).length,
     newlyPlaced: flights.filter((f, i) => !f.placement && bestStands[i]).length,
     unplaceable,
+    fixed: brokenCount,
     improved,
   }
 }

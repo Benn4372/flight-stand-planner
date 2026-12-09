@@ -74,7 +74,13 @@ export function AutoArrange({ plan, dispatch }: { plan: Plan; dispatch: (a: Edit
   }
   return (
     <div className="auto-card">
-      <div className="auto-head">Found a better layout</div>
+      <div className="auto-head">{r.fixed > 0 ? 'Found a layout that follows the rules' : 'Found a better layout'}</div>
+      {r.fixed > 0 && (
+        <p className="auto-note">
+          {r.fixed} flight{r.fixed === 1 ? ' is' : 's are'} on a stand {r.fixed === 1 ? 'it' : 'they'} can't use
+          (locked, wrong size or no cargo), so "Now" leaves {r.fixed === 1 ? 'it' : 'them'} out.
+        </p>
+      )}
       <table className="auto-table">
         <thead><tr><th></th><th>Now</th><th>New</th></tr></thead>
         <tbody>
@@ -90,7 +96,8 @@ export function AutoArrange({ plan, dispatch }: { plan: Plan; dispatch: (a: Edit
         </tbody>
       </table>
       <p className="auto-note">
-        {r.moved} flight{r.moved === 1 ? '' : 's'} change stand
+        {r.fixed > 0 && <>{r.fixed} {r.fixed === 1 ? 'moves to a stand it' : 'move to stands they'} can use, </>}
+        {r.moved} {r.fixed > 0 ? 'other' : 'flight'}{r.moved === 1 ? '' : 's'} change stand
         {r.newlyPlaced > 0 && <>, {r.newlyPlaced} get placed</>}.
         {r.unplaceable.length > 0 && <> No stand fits {r.unplaceable.join(', ')}.</>}
         {' '}First landings go back to back from 0:00, so no plane waits at an empty stand. Undo reverts it.
