@@ -419,3 +419,15 @@ input:disabled { opacity: 0.45; }
 .focus-name { color: var(--sign); font-weight: 700; }
 .focus-bar .zoom { margin: 0; }
 .focus-bar .zoom input { width: 90px; }
+
+/* ---------- cargo and own-level-only stands ---------- */
+.cargo-tag {
+  font-family: var(--mono); font-size: 9px; font-weight: 800; letter-spacing: 0.05em;
+  padding: 1px 4px; border-radius: 3px; color: var(--sign); border: 1px solid var(--sign);
+}
+.stand-label .cargo-tag { margin-right: 4px; }
+/* Own level only: a ring instead of "up to". */
+.lvl-badge.exact { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--c); }
+.pop-checks { display: flex; gap: 16px; margin-top: 8px; }
+.cargo-check { margin: -4px 0 2px; }
+.cargo-check .muted { color: var(--muted); font-size: 12px; }

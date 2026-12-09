@@ -3,7 +3,7 @@ import { AutoArrange } from './AutoArrange'
 import { Flag } from './Flag'
 import { COUNTRIES, countryForAirport, countryOf } from './geo'
 import {
-  LEVELS, fits, fmtClock, fmtDur, parseDur, resolveStart, uid,
+  LEVELS, canUse, fmtClock, whyNot, fmtDur, parseDur, resolveStart, uid,
   type EditAction, type Flight, type Level, type Plan,
 } from './model'
 
@@ -44,6 +44,7 @@ export function FlightPanel({ plan, selectedId, creating, setSelected, setCreati
           <strong>{f.code}</strong>
           <span className="fi-apt">{f.airport}</span>
           <span className={`lvl-badge lvl-${f.level}`}>{f.level}</span>
+          {f.cargo && <span className="cargo-tag">CGO</span>}
         </div>
         <div className="fi-sub">
           {fmtDur(f.ground)} here · {fmtDur(f.trip)} away
@@ -109,6 +110,7 @@ function FlightEditor({ plan, flight, dispatch, close, onCreated }: {
   const [airport, setAirport] = useState(flight?.airport ?? '')
   const [country, setCountry] = useState<string>(flight?.country ?? '')
   const [level, setLevel] = useState<Level>(flight?.level ?? 'C')
+  const [cargo, setCargo] = useState(!!flight?.cargo)
   const [ground, setGround] = useState(flight ? fmtDur(flight.ground) : '')
   const [trip, setTrip] = useState(flight ? fmtDur(flight.trip) : '')
   const [standId, setStandId] = useState(flight?.placement?.standId ?? '')
@@ -126,8 +128,9 @@ function FlightEditor({ plan, flight, dispatch, close, onCreated }: {
   if (!groundSec) errors.push('Time at your airport: try "0:45" (min:sec) or "2m 30s".')
   if (tripSec === null) errors.push('Round trip time: try "3:30" (min:sec) or "75:00".')
   if (standId && arriveSec === null) errors.push('Arrival time: try "1:30" (min:sec).')
-  const standOk = !standId || fits(level, plan.stands.find((s) => s.id === standId)?.level ?? 'G')
-  if (!standOk) errors.push(`Plane ${level} doesn't fit that stand.`)
+  const chosen = plan.stands.find((s) => s.id === standId)
+  const standProblem = chosen ? whyNot({ level, cargo }, chosen) : null
+  if (standProblem) errors.push(`Stand ${chosen!.name} won't take this plane (${standProblem}).`)
 
   const submit = () => {
     setTouched(true)
@@ -137,6 +140,7 @@ function FlightEditor({ plan, flight, dispatch, close, onCreated }: {
       airport,
       country: country || null,
       level,
+      cargo,
       ground: groundSec!,
       trip: tripSec!,
       placement: standId
@@ -193,6 +197,11 @@ function FlightEditor({ plan, flight, dispatch, close, onCreated }: {
         </label>
       </div>
 
+      <label className="pop-check cargo-check">
+        <input type="checkbox" checked={cargo} onChange={(e) => setCargo(e.target.checked)} />
+        Cargo plane <span className="muted">(only cargo stands)</span>
+      </label>
+
       <label className="field">
         <span>Country</span>
         <div className="with-flag">
@@ -226,8 +235,8 @@ function FlightEditor({ plan, flight, dispatch, close, onCreated }: {
           <select value={standId} onChange={(e) => setStandId(e.target.value)}>
             <option value="">Not placed</option>
             {plan.stands.map((s) => (
-              <option key={s.id} value={s.id} disabled={s.locked || !fits(level, s.level)}>
-                {s.name} ({s.level}){s.locked ? ' locked' : fits(level, s.level) ? '' : ' too small'}
+              <option key={s.id} value={s.id} disabled={!canUse({ level, cargo }, s)}>
+                {s.name} ({s.level}){whyNot({ level, cargo }, s) ? ` · ${whyNot({ level, cargo }, s)}` : ''}
               </option>
             ))}
           </select>

@@ -9,6 +9,10 @@ export interface Stand {
   blocks: string[]
   /** Not unlocked in the game yet: nothing can park here. */
   locked?: boolean
+  /** Takes cargo planes (as well as passenger ones). */
+  cargo?: boolean
+  /** Only takes planes of exactly its level, not smaller ones (like 2A). */
+  exact?: boolean
 }
 
 export interface Placement {
@@ -24,6 +28,8 @@ export interface Flight {
   /** Manual country override; null means look it up from the airport code. */
   country: string | null
   level: Level
+  /** Cargo plane: needs a cargo stand. */
+  cargo?: boolean
   /** Seconds spent on the stand at your airport. */
   ground: number
   /** Seconds away (the round trip, not counting time at your airport). */
@@ -40,8 +46,8 @@ export interface Plan {
 }
 
 export interface Workspace {
-  /** 3 = several airports. 2 = one plan in seconds. 1 = one plan in minutes. */
-  version: 3
+  /** 4 = cargo and own-level-only stands. 3 = several airports. 2 = one plan in seconds. 1 = one plan in minutes. */
+  version: 4
   airports: Plan[]
 }
 
@@ -55,6 +61,29 @@ export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().to
 
 export const levelIndex = (l: Level) => LEVELS.indexOf(l)
 export const fits = (flight: Level, stand: Level) => levelIndex(flight) <= levelIndex(stand)
+
+/**
+ * Why this plane can't use this stand, as a short label ("Locked", "Too big",
+ * "D only", "No cargo"), or null if it can.
+ */
+export function whyNot(f: { level: Level; cargo?: boolean }, s: Stand): string | null {
+  if (s.locked) return 'Locked'
+  if (!fits(f.level, s.level)) return 'Too big'
+  if (s.exact && f.level !== s.level) return `${s.level} only`
+  if (f.cargo && !s.cargo) return 'No cargo'
+  return null
+}
+export const canUse = (f: { level: Level; cargo?: boolean }, s: Stand) => !whyNot(f, s)
+
+/** The same reason as a sentence. */
+export function whyNotText(f: { level: Level; cargo?: boolean }, s: Stand): string | null {
+  const r = whyNot(f, s)
+  if (!r) return null
+  if (r === 'Locked') return `Stand ${s.name} is locked`
+  if (r === 'Too big') return `Plane ${f.level} is too big for stand ${s.name}`
+  if (r === 'No cargo') return `Stand ${s.name} doesn't take cargo`
+  return `Stand ${s.name} only takes ${s.level} planes`
+}
 export const cycleOf = (f: Flight) => f.ground + f.trip
 
 /**
@@ -67,9 +96,9 @@ export function defaultStands(): Stand[] {
   for (let n = 1; n <= 10; n++) {
     ids[n] = uid()
     stands.push({ id: ids[n], name: String(n), level: 'C', blocks: [] })
-    if (n % 2 === 0) stands.push({ id: uid(), name: `${n}A`, level: 'D', blocks: [ids[n - 1], ids[n]] })
+    if (n % 2 === 0) stands.push({ id: uid(), name: `${n}A`, level: 'D', blocks: [ids[n - 1], ids[n]], exact: true })
   }
-  stands.push({ id: uid(), name: '11', level: 'D', blocks: [] })
+  stands.push({ id: uid(), name: '11', level: 'D', blocks: [], cargo: true })
   return stands
 }
 
@@ -78,7 +107,7 @@ export function newAirport(name: string): Plan {
 }
 
 export function emptyWorkspace(): Workspace {
-  return { version: 3, airports: [newAirport('Home')] }
+  return { version: 4, airports: [newAirport('Home')] }
 }
 
 /** Stands that can't be used at the same time as this one (both directions). */
@@ -202,9 +231,7 @@ export function simulate(plan: Plan, hours = SIM_HOURS): SimResult {
     for (const n of nb.get(sid)!) land = Math.max(land, busyUntil.get(n)!)
     const end = land + f.ground
     busyUntil.set(sid, end)
-    const problem = stand.locked
-      ? `Stand ${stand.name} is locked`
-      : !fits(f.level, stand.level) ? `Plane ${f.level} is too big for stand ${stand.name}` : null
+    const problem = whyNotText(f, stand)
     visitsByStand.get(sid)!.push({ flight: f, k: cur.k, arrive: cur.next, start: land, end, wait: land - cur.next, problem })
     cur.wait += land - cur.next
     cur.next = end + f.trip
@@ -330,12 +357,20 @@ function isOldPlan(x: unknown): x is OldPlan {
   )
 }
 
-function fixPlan(p: OldPlan & { id?: string; name?: string }, minutes: boolean): Plan {
+function fixPlan(p: OldPlan & { id?: string; name?: string }, minutes: boolean, before4: boolean): Plan {
   const k = minutes ? 60 : 1
   return {
     id: p.id ?? uid(),
     name: p.name ?? 'Home',
-    stands: p.stands.map((s) => ({ ...s, blocks: Array.isArray(s.blocks) ? s.blocks : [] })),
+    stands: p.stands.map((s) => {
+      const out: Stand = { ...s, blocks: Array.isArray(s.blocks) ? s.blocks : [] }
+      // Before cargo and own-level-only stands existed: apply them to the default layout's stands.
+      if (before4) {
+        if (/^\d+A$/i.test(s.name) && out.blocks.length > 0 && s.level === 'D') out.exact = true
+        if (s.name === '11') out.cargo = true
+      }
+      return out
+    }),
     flights: p.flights.map((f) => ({
       ...f,
       ground: f.ground * k,
@@ -348,10 +383,10 @@ function fixPlan(p: OldPlan & { id?: string; name?: string }, minutes: boolean):
 /** Turn anything this app has ever saved into a current Workspace, or null. */
 export function toWorkspace(x: unknown): Workspace | null {
   const w = x as { version?: number; airports?: unknown[] }
-  if (w && w.version === 3 && Array.isArray(w.airports) && w.airports.length && w.airports.every(isOldPlan)) {
-    return { version: 3, airports: (w.airports as OldPlan[]).map((a) => fixPlan(a, false)) }
+  if (w && (w.version === 3 || w.version === 4) && Array.isArray(w.airports) && w.airports.length && w.airports.every(isOldPlan)) {
+    return { version: 4, airports: (w.airports as OldPlan[]).map((a) => fixPlan(a, false, w.version === 3)) }
   }
-  if (isOldPlan(x)) return { version: 3, airports: [fixPlan(x, x.version !== 2)] }
+  if (isOldPlan(x)) return { version: 4, airports: [fixPlan(x, x.version !== 2, true)] }
   return null
 }
 
@@ -369,7 +404,7 @@ export function copyFlights(from: Plan, to: Plan): { plan: Plan; added: number; 
     if (codes.has(f.code)) { skipped++; continue }
     codes.add(f.code)
     const oldStand = f.placement && from.stands.find((s) => s.id === f.placement!.standId)
-    const stand = oldStand && plan.stands.find((s) => s.name === oldStand.name && !s.locked && fits(f.level, s.level))
+    const stand = oldStand && plan.stands.find((s) => s.name === oldStand.name && canUse(f, s))
     const copy: Flight = { ...f, id: uid(), placement: null }
     if (stand && f.placement) {
       copy.placement = { standId: stand.id, start: resolveStart(plan, copy, stand.id, f.placement.start) }

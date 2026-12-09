@@ -1,4 +1,4 @@
-import { SNAP, cycleOf, fits, holdStats, resolveStart, simulate, type Flight, type Plan } from './model'
+import { SNAP, canUse, cycleOf, holdStats, resolveStart, simulate, type Flight, type Plan } from './model'
 
 export interface LayoutScore {
   /** Landings per game hour as the board shows it (same as the header). */
@@ -63,7 +63,7 @@ export function autoArrange(plan: Plan, onProgress: (fraction: number) => void =
   const flights = plan.flights
   const n = flights.length
   const open = plan.stands.filter((s) => !s.locked)
-  const eligible = flights.map((f) => open.filter((s) => fits(f.level, s.level)).map((s) => s.id))
+  const eligible = flights.map((f) => open.filter((s) => canUse(f, s)).map((s) => s.id))
   const movable = flights.map((_, i) => i).filter((i) => eligible[i].length > 0)
   const unplaceable = flights.filter((_, i) => !eligible[i].length).map((f) => f.code)
   const loop = (f: Flight) => Math.max(cycleOf(f), 1)

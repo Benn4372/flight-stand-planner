@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState, type MouseEvent as RMouseEvent, 
 import { Flag } from './Flag'
 import { countryOf } from './geo'
 import {
-  LEVELS, cycleOf, fits, fmtClock, fmtDur, loopsMatch, uid,
+  LEVELS, canUse, cycleOf, fmtClock, fmtDur, loopsMatch, uid,
   type EditAction, type Flight, type Level, type Plan, type Stand, type StandView, type Visit,
 } from './model'
 
@@ -83,7 +83,7 @@ export function Timeline({ plan, views, length, pps, selectedId, draggingId, pre
 
         {ordered.map((stand) => {
           const view = views.get(stand.id)
-          const noFit = dragFlight && (stand.locked || !fits(dragFlight.level, stand.level))
+          const noFit = dragFlight && !canUse(dragFlight, stand)
           const match = dragFlight && !noFit && loopsMatch(plan, dragFlight, stand.id)
           const used = view && (view.visits.length > 0 || view.blocked.length > 0)
           const covers = stand.blocks.map(nameOf).filter(Boolean).join(' · ')
@@ -108,7 +108,11 @@ export function Timeline({ plan, views, length, pps, selectedId, draggingId, pre
                     </span>
                   )}
                 </div>
-                <span className={`lvl-badge lvl-${stand.level}`}>{stand.level}</span>
+                {stand.cargo && <span className="cargo-tag" title="Cargo stand: takes cargo and passenger planes">CGO</span>}
+                <span
+                  className={`lvl-badge lvl-${stand.level}` + (stand.exact ? ' exact' : '')}
+                  title={stand.exact ? `Only ${stand.level} planes` : `Planes up to ${stand.level}`}
+                >{stand.level}</span>
                 <button
                   className={'lock-btn' + (stand.locked ? ' on' : '')}
                   title={stand.locked ? 'Locked: click to unlock' : 'Click to lock (not unlocked in the game yet)'}
@@ -219,7 +223,7 @@ function Chip({ v, pps, selected, dimmed, onPointerDown }: {
   if (selected) cls.push('selected')
   if (dimmed) cls.push('dimmed')
   const tip = [
-    `${f.code} · ${f.airport} · plane ${f.level}`,
+    `${f.code} · ${f.airport} · plane ${f.level}${f.cargo ? ' · cargo' : ''}`,
     v.wait > 0
       ? `Came back ${fmtClock(v.arrive)}, held ${fmtDur(v.wait)}, landed ${fmtClock(v.start)}`
       : `Lands ${fmtClock(v.start)}`,
@@ -348,6 +352,17 @@ function StandPopover({ stand, stands, anchor, update, dispatch, close }: {
             {s.name}
           </button>
         ))}
+      </div>
+
+      <div className="pop-checks">
+        <label className="pop-check">
+          <input type="checkbox" checked={!!stand.cargo} onChange={(e) => update({ cargo: e.target.checked })} />
+          Cargo
+        </label>
+        <label className="pop-check" title="Smaller planes can't use it (like 2A, which only takes D)">
+          <input type="checkbox" checked={!!stand.exact} onChange={(e) => update({ exact: e.target.checked })} />
+          Only {stand.level} planes
+        </label>
       </div>
 
       <div className="pop-foot">

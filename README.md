@@ -13,17 +13,21 @@ Stands run down the left, game time runs along the top, and each flight is a chi
   Flights already here (same code) are skipped. A flight keeps its stand and arrival time if this airport has an unlocked
   stand with the same name that's big enough (nudged to the nearest free gap if needed); otherwise it arrives unplaced.
   Undo reverses it.
-- **Default layout:** stands 1–10 (planes up to C); combined stands 2A, 4A, 6A, 8A, 10A (up to D), each covering the
-  two stands under it (2A covers 1 and 2); and stand 11 (up to D, covers nothing).
+- **Default layout:** stands 1–10 (planes up to C); combined stands 2A, 4A, 6A, 8A, 10A (D planes only), each covering the
+  two stands under it (2A covers 1 and 2); and stand 11 (up to D, covers nothing, takes cargo). Plans saved before cargo
+  existed get the same rules on load: stands named like 2A that cover others become D only, and stand 11 takes cargo.
 - **Stands:** hover a stand and click the padlock to lock it until you've unlocked it in the game. Locked stands are greyed
   out, take no flights, and move to a "Locked" section at the bottom; unlocking puts them back in their usual place. Click a stand's name for a small pop-up to change its name, the biggest plane it takes (A–G),
-  which stands it blocks, or to delete it. **+ Add stand** is at the bottom.
+  which stands it blocks, **Cargo** (takes cargo planes as well as passenger ones), **Only X planes** (smaller planes
+  can't use it, like 2A), or to delete it. Cargo stands show a **CGO** tag; own-level-only stands have a ring on their level badge. **+ Add stand** is at the bottom.
 - **Blocking** works both ways: while a plane is on 2A, stands 1 and 2 show a hatched "blocked" band, and a plane on
   1 blocks 2A in the same way.
 - **Flights** have a code, a 3-letter airport, a plane level (A–G), the time spent **at your airport**
   and the **round trip** time away. The country flag fills in automatically from the airport code
   (European airports); you can pick a country by hand if a code isn't recognised.
-- A plane only fits a stand of its own level or higher. Stands that are too small or locked are hatched red while you drag.
+- A plane only fits a stand of its own level or higher, and only of its exact level on an "only X planes" stand.
+  Flights marked **Cargo plane** (off by default) can only use cargo stands. Stands a plane can't use are hatched red while
+  you drag, greyed out in the editor's stand list, and skipped by auto-arrange.
 - A flight repeats forever: on the stand for its at-airport time, away for its round trip, then back on the same stand.
 - **The board is a simulation of the game**, run over 12 game hours. When a plane comes back and its stand is busy
   (or blocked by an overlapping stand), it holds until the stand is free, first come first served, and everything after

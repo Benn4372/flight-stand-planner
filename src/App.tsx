@@ -3,7 +3,7 @@ import { AirportTabs } from './AirportTabs'
 import { FlightPanel } from './FlightPanel'
 import { LABEL_W, Timeline, type DragPreview } from './Timeline'
 import {
-  SIM_HOURS, SNAP, copyFlights, fits, fmtDur, loopsMatch, resolveStart, simulate, toWorkspace,
+  SIM_HOURS, SNAP, copyFlights, fmtDur, loopsMatch, resolveStart, simulate, toWorkspace, whyNot, whyNotText,
   type EditAction, type Flight, type Plan, type Workspace,
 } from './model'
 import { fileName, useWorkspaceStore, writePlanFile } from './store'
@@ -96,7 +96,7 @@ export default function App() {
       const raw = (d.x - rect.left) / pps - d.offsetSec - d.anchor
       const stand = plan.stands.find((s) => s.id === lane.dataset.lane)!
       const start = resolveStart(plan, d.flight, stand.id, Math.max(0, Math.round(raw / SNAP) * SNAP))
-      const problem = stand.locked ? 'Locked' : !fits(d.flight.level, stand.level) ? 'Too big' : null
+      const problem = whyNot(d.flight, stand)
       // What placing it here does to the whole airport over the simulated hours.
       const key = `${d.flight.id}:${stand.id}:${start}`
       if (!problem && whatIf.current?.key !== key) {
@@ -135,7 +135,8 @@ export default function App() {
     }
     if (d.preview) {
       if (d.preview.problem) {
-        flash(d.preview.problem === 'Locked' ? 'That stand is locked' : `Plane ${d.flight.level} is too big for that stand`)
+        const stand = plan.stands.find((s) => s.id === d.preview!.standId)
+        flash((stand && whyNotText(d.flight, stand)) ?? "Can't park there")
         return
       }
       const { standId, start } = d.preview
@@ -320,7 +321,7 @@ export default function App() {
           <span className={sim.waitPerHour >= 1 ? 'bad' : ''} title="Time planes spend holding for a stand, per game hour">
             <b>{fmtDur(sim.waitPerHour)}</b> hold/h
           </span>
-          {bad > 0 && <span className="bad"><b>{bad}</b> on locked or too-small stands</span>}
+          {bad > 0 && <span className="bad"><b>{bad}</b> on stands they can't use</span>}
         </div>
 
         <div className="actions">
@@ -428,6 +429,8 @@ function Legend() {
         Plane / stand level
         {(['A', 'B', 'C', 'D', 'E', 'F', 'G'] as const).map((l) => <span key={l} className={`lvl-badge lvl-${l}`}>{l}</span>)}
       </span>
+      <span><span className="lvl-badge lvl-D exact">D</span> Only that level</span>
+      <span><span className="cargo-tag">CGO</span> Cargo stand / plane</span>
       <span><i className="sw sw-repeat" /> Return visit</span>
       <span><i className="sw sw-hold" /> Holding for a free stand</span>
       <span><i className="sw sw-blocked" /> Blocked by an overlapping stand</span>
