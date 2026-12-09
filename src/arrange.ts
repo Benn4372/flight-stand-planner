@@ -22,10 +22,11 @@ export interface ArrangeResult {
   /** Flights that were on a stand they can't use (locked, wrong size, no cargo) and now aren't. */
   fixed: number
   /**
-   * True only if the new layout beats the current one: at least as many landings
-   * per hour both on the board and for any timing, and clearly more on one of
-   * them. A layout that breaks no rules always beats one that does. Otherwise plan
-   * is the current plan, unchanged.
+   * True only if the new layout beats the current one on landings per hour for
+   * any timing (what you actually get, since planes join the rotation whenever
+   * they're back), or ties on that and beats it on the board. A layout that
+   * breaks no rules always beats one that does. Otherwise plan is the current
+   * plan, unchanged.
    */
   improved: boolean
 }
@@ -43,11 +44,15 @@ function rng(seed: number) {
   }
 }
 
-const PHASE_SETS = 6
+/** Random arrival-time sets used while searching, and (more of them) for the final score. */
+const PHASE_SETS = 8
+const SCORE_SETS = 32
 const SEARCH_HOURS = 8
 
 /**
- * Find stands, then a landing order, that give the most landings per hour.
+ * Find stands, then a landing order, that give the most landings per hour for
+ * any timing: planes join the rotation whenever they're back, in whatever
+ * order, so a layout that only works with exact start times isn't worth much.
  *
  * Every second a plane spends holding costs it 1/loop of a landing, so the
  * search minimises landings lost rather than seconds held: holding a
@@ -74,7 +79,8 @@ export function autoArrange(plan: Plan, onProgress: (fraction: number) => void =
   // Fixed sample of arrival times (not tied to the search seed), so the same
   // layout always gets the same "any timing" score from run to run.
   const phaseRand = rng(20261208)
-  const phases = Array.from({ length: PHASE_SETS }, () => flights.map(() => phaseRand()))
+  const scorePhases = Array.from({ length: SCORE_SETS }, () => flights.map(() => phaseRand()))
+  const phases = scorePhases.slice(0, PHASE_SETS)
   const phaseStart = (f: Flight, u: number) => Math.floor((u * loop(f)) / SNAP) * SNAP
 
   const withStands = (stands: (string | null)[], starts: (i: number) => number): Plan => ({
@@ -82,16 +88,16 @@ export function autoArrange(plan: Plan, onProgress: (fraction: number) => void =
     flights: flights.map((f, i) => ({ ...f, placement: stands[i] ? { standId: stands[i]!, start: starts(i) } : null })),
   })
   /** Landings per hour lost to holding, averaged over random arrival times. */
-  const randomLost = (stands: (string | null)[], hours: number) => {
+  const randomLost = (stands: (string | null)[], hours: number, sets = phases) => {
     let total = 0
-    for (const u of phases) total += holdStats(withStands(stands, (i) => phaseStart(flights[i], u[i])), hours).lost
-    return total / phases.length
+    for (const u of sets) total += holdStats(withStands(stands, (i) => phaseStart(flights[i], u[i])), hours).lost
+    return total / sets.length
   }
   /** Landings per hour if nobody ever held. */
   const ideal = (stands: (string | null)[]) => flights.reduce((t, f, i) => t + (stands[i] ? 3600 / loop(f) : 0), 0)
   const score = (p: Plan, stands: (string | null)[]): LayoutScore => {
     const sim = simulate(p)
-    return { landings: sim.landingsPerHour, landingsAnyTiming: ideal(stands) - randomLost(stands, 12), hold: sim.waitPerHour }
+    return { landings: sim.landingsPerHour, landingsAnyTiming: ideal(stands) - randomLost(stands, 12, scorePhases), hold: sim.waitPerHour }
   }
   // Flights on stands they can't use don't count: their landings aren't real.
   const standById = new Map(plan.stands.map((s) => [s.id, s]))
@@ -167,10 +173,10 @@ export function autoArrange(plan: Plan, onProgress: (fraction: number) => void =
 
   onProgress(1)
   const after = score(built, bestStands)
-  const improved = brokenCount > 0 || (
-    after.landings >= before.landings - 1e-9 &&
-    after.landingsAnyTiming >= before.landingsAnyTiming - 1e-9 &&
-    (after.landings - before.landings >= MIN_GAIN || after.landingsAnyTiming - before.landingsAnyTiming >= MIN_GAIN))
+  const anyGain = after.landingsAnyTiming - before.landingsAnyTiming
+  const improved = brokenCount > 0 ||
+    anyGain >= MIN_GAIN ||
+    (anyGain > -1e-9 && after.landings - before.landings >= MIN_GAIN)
   if (!improved) return { plan, before, after: before, moved: 0, newlyPlaced: 0, unplaceable, fixed: 0, improved }
   return {
     plan: built,

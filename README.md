@@ -45,14 +45,15 @@ Stands run down the left, game time runs along the top, and each flight is a chi
   and the preview shows what dropping it there does to the whole airport, e.g. `+2.5 landings/h · +0:40 hold/h`.
   A bit of holding can be worth it if it fills a gap.
 - **Auto-arrange stands** (in the flight panel) searches for the stands and landing order with the **most landings per
-  hour**, using only unlocked stands a plane fits. Every second a plane holds costs it 1/loop of a landing, so holding a
+  hour for any timing**: planes join the rotation whenever they're back and in whatever order, so a layout that only
+  works with exact start times isn't worth much. It uses only unlocked stands a plane fits. Every second a plane holds costs it 1/loop of a landing, so holding a
   short-loop flight counts for more than holding a long-loop one; the search minimises landings lost, not seconds held.
-  Because you can't pick exact arrival times in the game, stands are chosen by scoring them against many random arrival
-  times. Then every plane lands as soon as possible: first landings go back to back from 0:00 on each stand, waiting for
+  Stands are chosen by scoring them against random arrival times (8 sets while searching, 32 for the final score). Then every plane lands as soon as possible: first landings go back to back from 0:00 on each stand, waiting for
   a first slot counts as lost landings, and the order on each stand is searched. Flights parked on a stand they can't use (locked, wrong size, no cargo) don't count towards the current score, and a
   layout that follows the rules is always offered over one that doesn't. The result card compares landings/h
-  (on the board, and expected whatever the timing) and hold/h, now vs. new. It only offers a layout that's better: at
-  least as many landings/h on both measures and more on one; otherwise it says no better layout was found. Nothing
+  for any timing (the deciding number), landings/h if everything starts as planned (the board's number) and hold/h, now
+  vs. new. It only offers a layout with more landings/h for any timing, or the same and more as planned; the as-planned
+  number may go down. Otherwise it says no better layout was found. Nothing
   changes until you press **Apply**
   (Undo reverts it); **Try again** runs a fresh search. It runs in the background and takes a second or two.
 - **Chips can't overlap on their first visit.** Drop a chip on top of another, or into blocked time, and it slides to

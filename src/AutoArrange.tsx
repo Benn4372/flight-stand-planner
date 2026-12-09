@@ -7,6 +7,8 @@ type State =
   | { kind: 'running'; fraction: number }
   | { kind: 'done'; result: ArrangeResult }
 
+const cmp = (after: number, before: number) => (after > before + 0.005 ? 'good' : after < before - 0.005 ? 'worse' : '')
+
 /** Button + result card for the automatic stand search. Nothing changes until you press Apply. */
 export function AutoArrange({ plan, dispatch }: { plan: Plan; dispatch: (a: EditAction) => void }) {
   const [state, setState] = useState<State>({ kind: 'idle' })
@@ -61,8 +63,8 @@ export function AutoArrange({ plan, dispatch }: { plan: Plan; dispatch: (a: Edit
       <div className="auto-card">
         <div className="auto-head">No better layout found</div>
         <p className="auto-note">
-          Nothing beat your current layout ({r.before.landings.toFixed(2)} landings/h on the board,{' '}
-          {r.before.landingsAnyTiming.toFixed(2)} for any timing), so there's nothing to apply.
+          Nothing beat your current layout ({r.before.landingsAnyTiming.toFixed(2)} landings/h for any timing,{' '}
+          {r.before.landings.toFixed(2)} if everything starts as planned), so there's nothing to apply.
           {r.unplaceable.length > 0 && <> No stand fits {r.unplaceable.join(', ')}.</>}
         </p>
         <div className="editor-actions">
@@ -84,11 +86,13 @@ export function AutoArrange({ plan, dispatch }: { plan: Plan; dispatch: (a: Edit
       <table className="auto-table">
         <thead><tr><th></th><th>Now</th><th>New</th></tr></thead>
         <tbody>
-          <tr title="Landings per game hour as the board shows it (same as the header)">
-            <td>Landings/h</td><td>{r.before.landings.toFixed(2)}</td><td className="good">{r.after.landings.toFixed(2)}</td>
+          <tr className="main-row" title="Expected landings per hour whatever order and time planes join the rotation in. This is what the search maximises.">
+            <td>Landings/h, any timing</td><td>{r.before.landingsAnyTiming.toFixed(2)}</td>
+            <td className={cmp(r.after.landingsAnyTiming, r.before.landingsAnyTiming)}>{r.after.landingsAnyTiming.toFixed(2)}</td>
           </tr>
-          <tr title="Expected landings per hour whatever the arrival times turn out to be, since you can't choose them exactly in the game">
-            <td>…any timing</td><td>{r.before.landingsAnyTiming.toFixed(2)}</td><td className="good">{r.after.landingsAnyTiming.toFixed(2)}</td>
+          <tr title="Landings per game hour if every plane starts exactly as planned (the board and header number)">
+            <td>…if started as planned</td><td>{r.before.landings.toFixed(2)}</td>
+            <td className={cmp(r.after.landings, r.before.landings)}>{r.after.landings.toFixed(2)}</td>
           </tr>
           <tr title="Holding per game hour as the board shows it">
             <td>Hold/h</td><td>{fmtDur(r.before.hold)}</td><td>{fmtDur(r.after.hold)}</td>

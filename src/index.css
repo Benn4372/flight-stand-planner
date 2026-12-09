@@ -436,3 +436,5 @@ input:disabled { opacity: 0.45; }
 .pop-checks { display: flex; gap: 16px; margin-top: 8px; }
 .cargo-check { margin: -4px 0 2px; }
 .cargo-check .muted { color: var(--muted); font-size: 12px; }
+.auto-table .main-row td { font-weight: 700; }
+.auto-table td.worse { color: var(--lvl-E); }
