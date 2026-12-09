@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState, type MouseEvent as RMouseEvent, 
 import { Flag } from './Flag'
 import { countryOf } from './geo'
 import {
-  LEVELS, canUse, cycleOf, fmtClock, fmtDur, loopsMatch, uid,
+  LEVELS, canUse, cycleOf, fmtClock, levelIndex, minOf, rangeOf, fmtDur, loopsMatch, uid,
   type EditAction, type Flight, type Level, type Plan, type Stand, type StandView, type Visit,
 } from './model'
 
@@ -110,9 +110,9 @@ export function Timeline({ plan, views, length, pps, selectedId, draggingId, pre
                 </div>
                 {stand.cargo && <span className="cargo-tag" title="Cargo stand: takes cargo and passenger planes">CGO</span>}
                 <span
-                  className={`lvl-badge lvl-${stand.level}` + (stand.exact ? ' exact' : '')}
-                  title={stand.exact ? `Only ${stand.level} planes` : `Planes up to ${stand.level}`}
-                >{stand.level}</span>
+                  className={`lvl-badge lvl-${stand.level}` + (minOf(stand) !== 'A' ? ' ranged' : '')}
+                  title={`Takes planes ${rangeOf(stand)}`}
+                >{minOf(stand) === 'A' ? stand.level : rangeOf(stand)}</span>
                 <button
                   className={'lock-btn' + (stand.locked ? ' on' : '')}
                   title={stand.locked ? 'Locked: click to unlock' : 'Click to lock (not unlocked in the game yet)'}
@@ -282,6 +282,24 @@ function PreviewChips({ p, pps }: { p: DragPreview; pps: number }) {
 }
 
 /** Small pop-up for the rarely changed stand settings. Changes apply straight away. */
+/** A row of A-G buttons; letters inside the stand's range are lit, the picked one is solid. */
+function LevelPick({ value, lo, hi, pick, tip }: {
+  value: Level; lo: Level; hi: Level; pick: (l: Level) => void; tip: (l: Level) => string
+}) {
+  return (
+    <div className="level-pick" role="radiogroup">
+      {LEVELS.map((l) => {
+        const inside = levelIndex(l) >= levelIndex(lo) && levelIndex(l) <= levelIndex(hi)
+        return (
+          <button key={l} className={`lvl-${l}` + (value === l ? ' on' : inside ? ' in' : '')} onClick={() => pick(l as Level)} title={tip(l as Level)}>
+            {l}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 function StandPopover({ stand, stands, anchor, update, dispatch, close }: {
   stand: Stand; stands: Stand[]; anchor: DOMRect
   update: (patch: Partial<Stand>) => void; dispatch: (a: EditAction) => void; close: () => void
@@ -331,18 +349,24 @@ function StandPopover({ stand, stands, anchor, update, dispatch, close }: {
           onKeyDown={(e) => { if (e.key === 'Enter') { commitName(); close() } }}
           aria-label="Stand name"
         />
-        <div className="level-pick" role="radiogroup" aria-label="Biggest plane">
-          {LEVELS.map((l) => (
-            <button
-              key={l}
-              className={`lvl-${l}` + (stand.level === l ? ' on' : '')}
-              onClick={() => update({ level: l as Level })}
-              title={`Takes planes up to ${l}`}
-            >
-              {l}
-            </button>
-          ))}
-        </div>
+        <span className="pop-range">Planes <b>{rangeOf(stand)}</b></span>
+      </div>
+
+      <div className="range-pick">
+        <span>Smallest</span>
+        <LevelPick
+          value={minOf(stand)}
+          lo={minOf(stand)} hi={stand.level}
+          pick={(l) => update(levelIndex(l) > levelIndex(stand.level) ? { min: l, level: l } : { min: l })}
+          tip={(l) => `Smallest plane: ${l}`}
+        />
+        <span>Biggest</span>
+        <LevelPick
+          value={stand.level}
+          lo={minOf(stand)} hi={stand.level}
+          pick={(l) => update(levelIndex(l) < levelIndex(minOf(stand)) ? { level: l, min: l } : { level: l })}
+          tip={(l) => `Biggest plane: ${l}`}
+        />
       </div>
 
       <div className="pop-label">Blocks these stands when used</div>
@@ -358,10 +382,6 @@ function StandPopover({ stand, stands, anchor, update, dispatch, close }: {
         <label className="pop-check">
           <input type="checkbox" checked={!!stand.cargo} onChange={(e) => update({ cargo: e.target.checked })} />
           Cargo
-        </label>
-        <label className="pop-check" title="Smaller planes can't use it (like 2A, which only takes D)">
-          <input type="checkbox" checked={!!stand.exact} onChange={(e) => update({ exact: e.target.checked })} />
-          Only {stand.level} planes
         </label>
       </div>
 

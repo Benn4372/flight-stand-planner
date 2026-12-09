@@ -429,7 +429,7 @@ function Legend() {
         Plane / stand level
         {(['A', 'B', 'C', 'D', 'E', 'F', 'G'] as const).map((l) => <span key={l} className={`lvl-badge lvl-${l}`}>{l}</span>)}
       </span>
-      <span><span className="lvl-badge lvl-D exact">D</span> Only that level</span>
+      <span><span className="lvl-badge lvl-C ranged">B–C</span> Takes only these sizes</span>
       <span><span className="cargo-tag">CGO</span> Cargo stand / plane</span>
       <span><i className="sw sw-repeat" /> Return visit</span>
       <span><i className="sw sw-hold" /> Holding for a free stand</span>

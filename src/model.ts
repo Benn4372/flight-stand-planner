@@ -11,8 +11,8 @@ export interface Stand {
   locked?: boolean
   /** Takes cargo planes (as well as passenger ones). */
   cargo?: boolean
-  /** Only takes planes of exactly its level, not smaller ones (like 2A). */
-  exact?: boolean
+  /** Smallest plane it takes (default A). With level, the range of sizes: 2A is D-D, 11 is A-D. */
+  min?: Level
 }
 
 export interface Placement {
@@ -62,14 +62,22 @@ export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().to
 export const levelIndex = (l: Level) => LEVELS.indexOf(l)
 export const fits = (flight: Level, stand: Level) => levelIndex(flight) <= levelIndex(stand)
 
+/** Smallest plane a stand takes. */
+export const minOf = (s: Stand): Level => s.min ?? 'A'
+/** Plane sizes a stand takes, as text: "A–C", "D", "C–G". */
+export function rangeOf(s: Stand): string {
+  const lo = minOf(s)
+  return lo === s.level ? s.level : `${lo}–${s.level}`
+}
+
 /**
  * Why this plane can't use this stand, as a short label ("Locked", "Too big",
- * "D only", "No cargo"), or null if it can.
+ * "Too small", "No cargo"), or null if it can.
  */
 export function whyNot(f: { level: Level; cargo?: boolean }, s: Stand): string | null {
   if (s.locked) return 'Locked'
   if (!fits(f.level, s.level)) return 'Too big'
-  if (s.exact && f.level !== s.level) return `${s.level} only`
+  if (levelIndex(f.level) < levelIndex(minOf(s))) return 'Too small'
   if (f.cargo && !s.cargo) return 'No cargo'
   return null
 }
@@ -80,9 +88,8 @@ export function whyNotText(f: { level: Level; cargo?: boolean }, s: Stand): stri
   const r = whyNot(f, s)
   if (!r) return null
   if (r === 'Locked') return `Stand ${s.name} is locked`
-  if (r === 'Too big') return `Plane ${f.level} is too big for stand ${s.name}`
   if (r === 'No cargo') return `Stand ${s.name} doesn't take cargo`
-  return `Stand ${s.name} only takes ${s.level} planes`
+  return `Stand ${s.name} takes planes ${rangeOf(s)}, not ${f.level}`
 }
 export const cycleOf = (f: Flight) => f.ground + f.trip
 
@@ -96,7 +103,7 @@ export function defaultStands(): Stand[] {
   for (let n = 1; n <= 10; n++) {
     ids[n] = uid()
     stands.push({ id: ids[n], name: String(n), level: 'C', blocks: [] })
-    if (n % 2 === 0) stands.push({ id: uid(), name: `${n}A`, level: 'D', blocks: [ids[n - 1], ids[n]], exact: true })
+    if (n % 2 === 0) stands.push({ id: uid(), name: `${n}A`, level: 'D', blocks: [ids[n - 1], ids[n]], min: 'D' })
   }
   stands.push({ id: uid(), name: '11', level: 'D', blocks: [], cargo: true })
   return stands
@@ -363,10 +370,14 @@ function fixPlan(p: OldPlan & { id?: string; name?: string }, minutes: boolean, 
     id: p.id ?? uid(),
     name: p.name ?? 'Home',
     stands: p.stands.map((s) => {
-      const out: Stand = { ...s, blocks: Array.isArray(s.blocks) ? s.blocks : [] }
+      const { exact, ...rest } = s as AnyStand & { exact?: boolean }
+      const out: Stand = { ...rest, blocks: Array.isArray(s.blocks) ? s.blocks : [] }
+      // Briefly there was an "only its own level" switch; it's now a range.
+      if (exact) out.min = s.level
+      if (out.min && !LEVELS.includes(out.min)) delete out.min
       // Before cargo and own-level-only stands existed: apply them to the default layout's stands.
       if (before4) {
-        if (/^\d+A$/i.test(s.name) && out.blocks.length > 0 && s.level === 'D') out.exact = true
+        if (/^\d+A$/i.test(s.name) && out.blocks.length > 0 && s.level === 'D') out.min = 'D'
         if (s.name === '11') out.cargo = true
       }
       return out
