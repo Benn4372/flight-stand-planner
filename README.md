@@ -17,16 +17,16 @@ Stands run down the left, game time runs along the top, and each flight is a chi
   two stands under it (2A covers 1 and 2); and stand 11 (A–D, covers nothing, takes cargo). Plans saved before cargo
   existed get the same rules on load: stands named like 2A that cover others become D only, and stand 11 takes cargo.
 - **Stands:** hover a stand and click the padlock to lock it until you've unlocked it in the game. Locked stands are greyed
-  out, take no flights, and move to a "Locked" section at the bottom; unlocking puts them back in their usual place. Click a stand's name for a small pop-up to change its name, the **smallest and biggest** plane it takes
-  (any range, e.g. A–C, D only, F–G), which stands it blocks, **Cargo** (takes cargo planes as well as passenger ones),
-  or to delete it. The badge shows the biggest size, or the full range with a ring when small planes are kept out
-  ("D", "B–E"). Cargo stands show a **CGO** tag. **+ Add stand** is at the bottom.
+  out, take no flights, and move to a "Locked" section at the bottom; unlocking puts them back in their usual place. Click a stand's name for a small pop-up to change its name, the **plane sizes** it takes (one row
+  of A–G bubbles: click a bubble to switch that size on or off, so any mix works: A–C, D only, B and D), which stands it
+  blocks, **Cargo** (takes cargo planes as well as passenger ones), or to delete it. The badge shows the biggest size, or
+  the sizes with a ring when it doesn't take everything up to that ("D", "B–E", "B, D"). Cargo stands show a **CGO** tag. **+ Add stand** is at the bottom.
 - **Blocking** works both ways: while a plane is on 2A, stands 1 and 2 show a hatched "blocked" band, and a plane on
   1 blocks 2A in the same way.
 - **Flights** have a code, a 3-letter airport, a plane level (A–G), the time spent **at your airport**
   and the **round trip** time away. The country flag fills in automatically from the airport code
-  (European airports); you can pick a country by hand if a code isn't recognised.
-- A plane only fits a stand whose size range includes its level.
+  (about 1,000 major and medium airports worldwide, every country's flag); you can pick a country by hand if a code isn't recognised.
+- A plane only fits a stand that takes its size.
   Flights marked **Cargo plane** (off by default) can only use cargo stands. Stands a plane can't use are hatched red while
   you drag, greyed out in the editor's stand list, and skipped by auto-arrange.
 - A flight repeats forever: on the stand for its at-airport time, away for its round trip, then back on the same stand.

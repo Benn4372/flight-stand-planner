@@ -1,22 +1,28 @@
 import type { Flight } from './model'
 
-// European countries (ISO 3166-1 alpha-2, lowercase to match flag-icons file names)
-export const COUNTRIES: Record<string, string> = {
-  al: 'Albania', ad: 'Andorra', am: 'Armenia', at: 'Austria', az: 'Azerbaijan',
-  by: 'Belarus', be: 'Belgium', ba: 'Bosnia & Herzegovina', bg: 'Bulgaria',
-  hr: 'Croatia', cy: 'Cyprus', cz: 'Czechia', dk: 'Denmark', ee: 'Estonia',
-  fo: 'Faroe Islands', fi: 'Finland', fr: 'France', ge: 'Georgia', de: 'Germany',
-  gi: 'Gibraltar', gr: 'Greece', gg: 'Guernsey', hu: 'Hungary', is: 'Iceland',
-  ie: 'Ireland', im: 'Isle of Man', it: 'Italy', je: 'Jersey', xk: 'Kosovo',
-  lv: 'Latvia', li: 'Liechtenstein', lt: 'Lithuania', lu: 'Luxembourg',
-  mt: 'Malta', md: 'Moldova', mc: 'Monaco', me: 'Montenegro', nl: 'Netherlands',
-  mk: 'North Macedonia', no: 'Norway', pl: 'Poland', pt: 'Portugal',
-  ro: 'Romania', ru: 'Russia', sm: 'San Marino', rs: 'Serbia', sk: 'Slovakia',
-  si: 'Slovenia', es: 'Spain', se: 'Sweden', ch: 'Switzerland', tr: 'Türkiye',
-  ua: 'Ukraine', gb: 'United Kingdom', va: 'Vatican City',
+// Every country flag-icons has a square flag for (ISO 3166-1 alpha-2, lowercase to
+// match its file names), with English names from the browser.
+const flagModules = import.meta.glob('../node_modules/flag-icons/flags/1x1/*.svg', {
+  eager: true, query: '?url', import: 'default',
+}) as Record<string, string>
+
+export const FLAG_URL: Record<string, string> = {}
+for (const [path, url] of Object.entries(flagModules)) {
+  const cc = path.split('/').pop()!.replace('.svg', '')
+  if (/^[a-z]{2}$/.test(cc)) FLAG_URL[cc] = url
 }
 
-// IATA airport code -> country, for European airports.
+const NOT_COUNTRIES = new Set(['eu', 'un', 'xx'])
+const regionNames = new Intl.DisplayNames(['en'], { type: 'region' })
+export const COUNTRIES: Record<string, string> = {}
+for (const cc of Object.keys(FLAG_URL)) {
+  if (NOT_COUNTRIES.has(cc)) continue
+  let name = cc.toUpperCase()
+  try { name = regionNames.of(cc.toUpperCase()) ?? name } catch { /* unknown code */ }
+  if (name !== cc.toUpperCase()) COUNTRIES[cc] = name
+}
+
+// IATA airport code -> country: major and medium airports worldwide.
 const AIRPORTS_BY_COUNTRY: Record<string, string> = {
   gb: 'LHR LGW STN LTN LCY SEN MAN BHX EDI GLA PIK BRS NCL LPL EMA LBA ABZ BFS BHD SOU CWL EXT INV NQY DSA NWI BOH HUY MME LDY KOI LSI SYY BRR NRL',
   je: 'JER', gg: 'GCI ACI', im: 'IOM', gi: 'GIB',
@@ -57,6 +63,58 @@ const AIRPORTS_BY_COUNTRY: Record<string, string> = {
   by: 'MSQ',
   ru: 'SVO DME VKO LED KGD AER',
   ge: 'TBS BUS KUT', am: 'EVN', az: 'GYD',
+
+  // North America
+  us: 'ATL LAX ORD DFW DEN JFK SFO SEA LAS MCO EWR CLT PHX IAH MIA BOS MSP FLL DTW PHL LGA BWI SLC SAN IAD DCA MDW TPA PDX HNL BNA AUS DAL STL HOU OAK SJC SMF MSY RDU SNA MCI CLE IND CMH PIT SAT CVG JAX RSW OGG BDL ONT PBI ABQ BUR MKE OMA ANC BOI RIC BUF TUS SDF OKC ELP MEM GEG ORF CHS LGB PSP TUL SAV ALB PVD SRQ PNS KOA LIH ITO BHM GSP DSM MHT ROC SYR GRR LIT ICT',
+  ca: 'YYZ YVR YUL YYC YEG YOW YWG YHZ YQB YXE YQR YYJ YLW YTZ YQM YYT YXU YKF YHM YXY YZF',
+  mx: 'MEX CUN GDL MTY TIJ SJD PVR BJX MID CUL HMO OAX VER CZM ZIH ACA HUX MZT CJS TRC SLP QRO AGU TLC PBC NLU CUU VSA TAM',
+  gl: 'GOH SFJ', bm: 'BDA',
+
+  // Caribbean and Central America
+  cu: 'HAV VRA HOG SCU', do: 'PUJ SDQ STI POP LRM', jm: 'MBJ KIN', bs: 'NAS FPO', pr: 'SJU BQN PSE',
+  ht: 'PAP', tt: 'POS TAB', bb: 'BGI', aw: 'AUA', cw: 'CUR', sx: 'SXM', lc: 'UVF', ag: 'ANU', kn: 'SKB',
+  ky: 'GCM', tc: 'PLS', vi: 'STT STX', gp: 'PTP', mq: 'FDF', gd: 'GND', vc: 'SVD', dm: 'DOM', bq: 'BON',
+  gt: 'GUA FRS', sv: 'SAL', hn: 'SAP TGU RTB XPL', ni: 'MGA', cr: 'SJO LIR', pa: 'PTY BLB DAV', bz: 'BZE',
+
+  // South America
+  br: 'GRU CGH VCP GIG SDU BSB CNF SSA REC FOR POA CWB BEL FLN MAO NAT VIX GYN CGB MCZ AJU JPA SLZ THE IGU NVT PMW CGR LDB',
+  ar: 'EZE AEP COR MDZ BRC IGR SLA TUC NQN USH FTE REL MDQ ROS',
+  cl: 'SCL PMC ANF IQQ CCP PUQ CJC ARI LSC ZCO IPC',
+  co: 'BOG MDE CLO CTG BAQ SMR BGA PEI ADZ CUC',
+  pe: 'LIM CUZ AQP IQT PIU TRU JUL TPP', ec: 'UIO GYE GPS CUE', bo: 'VVI LPB CBB', py: 'ASU', uy: 'MVD PDP',
+  ve: 'CCS MAR VLN BLA PMV', gy: 'GEO', sr: 'PBM', gf: 'CAY', fk: 'MPN',
+
+  // Middle East
+  ae: 'DXB AUH SHJ DWC RKT', qa: 'DOH', sa: 'RUH JED DMM MED AHB TIF TUU ELQ GIZ ABT', kw: 'KWI', bh: 'BAH',
+  om: 'MCT SLL', il: 'TLV ETM', jo: 'AMM AQJ', lb: 'BEY', iq: 'BGW EBL BSR NJF ISU', ir: 'IKA THR MHD SYZ IFN TBZ KIH',
+  ye: 'SAH ADE', sy: 'DAM ALP', ps: 'GZA',
+
+  // Africa
+  eg: 'CAI HRG SSH LXR ASW HBE RMF SPX', ma: 'CMN RAK AGA FEZ TNG RBA NDR OUD ESU', dz: 'ALG ORN CZL',
+  tn: 'TUN DJE MIR NBE SFA', ly: 'MJI BEN', za: 'JNB CPT DUR PLZ ELS BFN GRJ MQP', ng: 'LOS ABV PHC KAN ENU',
+  ke: 'NBO MBA KIS WIL', et: 'ADD', tz: 'DAR JRO ZNZ', gh: 'ACC KMS', sn: 'DSS', ci: 'ABJ', cm: 'DLA NSI',
+  ug: 'EBB', rw: 'KGL', ao: 'LAD NBJ', mz: 'MPM BEW', zm: 'LUN LVI', zw: 'HRE VFA BUQ', na: 'WDH', bw: 'GBE',
+  mu: 'MRU', sc: 'SEZ', mg: 'TNR NOS', re: 'RUN', cv: 'SID RAI BVC', sd: 'KRT', dj: 'JIB', cd: 'FIH FBM',
+  cg: 'BZV PNR', ga: 'LBV', ml: 'BKO', bf: 'OUA', ne: 'NIM', tg: 'LFW', bj: 'COO', gm: 'BJL', gn: 'CKY',
+  sl: 'FNA', lr: 'ROB', mr: 'NKC', mw: 'LLW BLZ', so: 'MGQ', er: 'ASM', ss: 'JUB', td: 'NDJ', ls: 'MSU',
+  sz: 'SHO', km: 'HAH', st: 'TMS', gq: 'SSG',
+
+  // Asia
+  cn: 'PEK PKX PVG SHA CAN SZX CTU TFU KMG XIY CKG HGH NKG XMN WUH CSX TAO CGO TSN HAK SYX URC DLC SHE HRB TNA FOC NNG KWE LHW HFE TYN CGQ KWL SJW HET NGB WNZ LXA ZUH JJN YNT INC XNN',
+  hk: 'HKG', mo: 'MFM', tw: 'TPE TSA KHH RMQ TNN',
+  jp: 'HND NRT KIX ITM NGO FUK CTS OKA KOJ HIJ SDJ KMJ KMQ OIT NGS MYJ TAK AOJ AKJ ISG UKB',
+  kr: 'ICN GMP PUS CJU TAE CJJ KWJ', kp: 'FNJ', mn: 'UBN',
+  in: 'DEL BOM BLR MAA CCU HYD COK AMD GOI GOX PNQ TRV JAI LKO GAU IXC ATQ SXR VNS PAT BBI NAG IXB IDR CCJ IXE IXM CJB VTZ RPR IXR SAG',
+  pk: 'KHI LHE ISB PEW MUX SKT UET', bd: 'DAC CGP ZYL', lk: 'CMB HRI', np: 'KTM PKR', bt: 'PBH', mv: 'MLE GAN',
+  af: 'KBL', th: 'BKK DMK HKT CNX USM KBV HDY CEI UTP', vn: 'SGN HAN DAD CXR PQC HPH HUI VCA VII DLI',
+  my: 'KUL BKI KCH PEN LGK JHB MYY SZB TWU', sg: 'SIN', id: 'CGK DPS SUB UPG KNO BPN JOG YIA SRG BDO PLM BTH PKU LOP MDC DJJ HLP',
+  ph: 'MNL CEB DVO CRK ILO KLO PPS TAG BCD', kh: 'PNH REP KTI', la: 'VTE LPQ', mm: 'RGN MDL NYT', bn: 'BWN', tl: 'DIL',
+  kz: 'ALA NQZ CIT SCO GUW AKX', uz: 'TAS SKD BHK UGC', kg: 'FRU OSS', tj: 'DYU LBD', tm: 'ASB',
+
+  // Oceania
+  au: 'SYD MEL BNE PER ADL OOL CNS CBR HBA DRW TSV MCY AVV NTL ASP LST BME PPP ROK MKY',
+  nz: 'AKL WLG CHC ZQN DUD NSN NPL ROT PMR', fj: 'NAN SUV', pf: 'PPT BOB', nc: 'NOU', pg: 'POM LAE',
+  ws: 'APW', to: 'TBU', vu: 'VLI', sb: 'HIR', gu: 'GUM', mp: 'SPN', ck: 'RAR', ki: 'TRW', fm: 'PNI', mh: 'MAJ', pw: 'ROR',
 }
 
 export const AIRPORT_COUNTRY: Record<string, string> = {}
@@ -70,15 +128,3 @@ export function countryForAirport(code: string): string | null {
 
 /** A flight's country: the manual choice, or looked up from its airport code. */
 export const countryOf = (f: Flight) => f.country ?? countryForAirport(f.airport)
-
-// Flag images (square versions, shown as circles). Only European flags are bundled.
-const flagModules = import.meta.glob(
-  '../node_modules/flag-icons/flags/1x1/{al,ad,am,at,az,by,be,ba,bg,hr,cy,cz,dk,ee,fo,fi,fr,ge,de,gi,gr,gg,hu,is,ie,im,it,je,xk,lv,li,lt,lu,mt,md,mc,me,nl,mk,no,pl,pt,ro,ru,sm,rs,sk,si,es,se,ch,tr,ua,gb,va}.svg',
-  { eager: true, query: '?url', import: 'default' },
-) as Record<string, string>
-
-export const FLAG_URL: Record<string, string> = {}
-for (const [path, url] of Object.entries(flagModules)) {
-  const cc = path.split('/').pop()!.replace('.svg', '')
-  FLAG_URL[cc] = url
-}

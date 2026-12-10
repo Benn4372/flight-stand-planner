@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState, type MouseEvent as RMouseEvent, 
 import { Flag } from './Flag'
 import { countryOf } from './geo'
 import {
-  LEVELS, canUse, cycleOf, fmtClock, levelIndex, minOf, rangeOf, fmtDur, loopsMatch, uid,
+  LEVELS, canUse, cycleOf, fmtClock, rangeOf, sizesOf, takesAllUpTo, fmtDur, loopsMatch, uid,
   type EditAction, type Flight, type Level, type Plan, type Stand, type StandView, type Visit,
 } from './model'
 
@@ -110,9 +110,9 @@ export function Timeline({ plan, views, length, pps, selectedId, draggingId, pre
                 </div>
                 {stand.cargo && <span className="cargo-tag" title="Cargo stand: takes cargo and passenger planes">CGO</span>}
                 <span
-                  className={`lvl-badge lvl-${stand.level}` + (minOf(stand) !== 'A' ? ' ranged' : '')}
+                  className={`lvl-badge lvl-${stand.level}` + (takesAllUpTo(stand) ? '' : ' ranged')}
                   title={`Takes planes ${rangeOf(stand)}`}
-                >{minOf(stand) === 'A' ? stand.level : rangeOf(stand)}</span>
+                >{takesAllUpTo(stand) ? stand.level : rangeOf(stand)}</span>
                 <button
                   className={'lock-btn' + (stand.locked ? ' on' : '')}
                   title={stand.locked ? 'Locked: click to unlock' : 'Click to lock (not unlocked in the game yet)'}
@@ -282,20 +282,27 @@ function PreviewChips({ p, pps }: { p: DragPreview; pps: number }) {
 }
 
 /** Small pop-up for the rarely changed stand settings. Changes apply straight away. */
-/** A row of A-G buttons; letters inside the stand's range are lit, the picked one is solid. */
-function LevelPick({ value, lo, hi, pick, tip }: {
-  value: Level; lo: Level; hi: Level; pick: (l: Level) => void; tip: (l: Level) => string
-}) {
+/** A row of A-G bubbles: click to switch a plane size on or off for this stand. */
+function SizePick({ stand, update }: { stand: Stand; update: (patch: Partial<Stand>) => void }) {
+  const on = sizesOf(stand)
+  const toggle = (l: Level) => {
+    const next = on.includes(l) ? on.filter((x) => x !== l) : LEVELS.filter((x) => x === l || on.includes(x))
+    if (!next.length) return // a stand takes at least one size
+    update({ sizes: next, level: next[next.length - 1] })
+  }
   return (
-    <div className="level-pick" role="radiogroup">
-      {LEVELS.map((l) => {
-        const inside = levelIndex(l) >= levelIndex(lo) && levelIndex(l) <= levelIndex(hi)
-        return (
-          <button key={l} className={`lvl-${l}` + (value === l ? ' on' : inside ? ' in' : '')} onClick={() => pick(l as Level)} title={tip(l as Level)}>
-            {l}
-          </button>
-        )
-      })}
+    <div className="level-pick" role="group" aria-label="Plane sizes">
+      {LEVELS.map((l) => (
+        <button
+          key={l}
+          className={`lvl-${l}` + (on.includes(l) ? ' on' : '')}
+          onClick={() => toggle(l as Level)}
+          title={on.includes(l) ? `Takes ${l} planes: click to turn off` : `Click to take ${l} planes`}
+          aria-pressed={on.includes(l)}
+        >
+          {l}
+        </button>
+      ))}
     </div>
   )
 }
@@ -349,24 +356,7 @@ function StandPopover({ stand, stands, anchor, update, dispatch, close }: {
           onKeyDown={(e) => { if (e.key === 'Enter') { commitName(); close() } }}
           aria-label="Stand name"
         />
-        <span className="pop-range">Planes <b>{rangeOf(stand)}</b></span>
-      </div>
-
-      <div className="range-pick">
-        <span>Smallest</span>
-        <LevelPick
-          value={minOf(stand)}
-          lo={minOf(stand)} hi={stand.level}
-          pick={(l) => update(levelIndex(l) > levelIndex(stand.level) ? { min: l, level: l } : { min: l })}
-          tip={(l) => `Smallest plane: ${l}`}
-        />
-        <span>Biggest</span>
-        <LevelPick
-          value={stand.level}
-          lo={minOf(stand)} hi={stand.level}
-          pick={(l) => update(levelIndex(l) < levelIndex(minOf(stand)) ? { level: l, min: l } : { level: l })}
-          tip={(l) => `Biggest plane: ${l}`}
-        />
+        <SizePick stand={stand} update={update} />
       </div>
 
       <div className="pop-label">Blocks these stands when used</div>

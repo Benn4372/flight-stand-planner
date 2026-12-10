@@ -11,8 +11,11 @@ export interface Stand {
   locked?: boolean
   /** Takes cargo planes (as well as passenger ones). */
   cargo?: boolean
-  /** Smallest plane it takes (default A). With level, the range of sizes: 2A is D-D, 11 is A-D. */
-  min?: Level
+  /**
+   * Plane sizes it takes, e.g. ['D'] for 2A or ['A','B','C','D'] for 11. Missing
+   * means everything up to level. level is kept equal to the biggest one.
+   */
+  sizes?: Level[]
 }
 
 export interface Placement {
@@ -62,12 +65,19 @@ export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().to
 export const levelIndex = (l: Level) => LEVELS.indexOf(l)
 export const fits = (flight: Level, stand: Level) => levelIndex(flight) <= levelIndex(stand)
 
-/** Smallest plane a stand takes. */
-export const minOf = (s: Stand): Level => s.min ?? 'A'
-/** Plane sizes a stand takes, as text: "A–C", "D", "C–G". */
+/** Plane sizes a stand takes, smallest first. */
+export function sizesOf(s: Stand): Level[] {
+  const ok = s.sizes?.filter((l) => LEVELS.includes(l))
+  return ok?.length ? LEVELS.filter((l) => ok.includes(l)) : LEVELS.filter((l) => fits(l, s.level))
+}
+/** True when a stand takes every size from A up to its biggest (the usual case). */
+export const takesAllUpTo = (s: Stand) => sizesOf(s).length === levelIndex(s.level) + 1
+/** Plane sizes a stand takes, as text: "A–C", "D", "C–G", "B, D". */
 export function rangeOf(s: Stand): string {
-  const lo = minOf(s)
-  return lo === s.level ? s.level : `${lo}–${s.level}`
+  const sz = sizesOf(s)
+  if (sz.length === 1) return sz[0]
+  const contiguous = levelIndex(sz[sz.length - 1]) - levelIndex(sz[0]) === sz.length - 1
+  return contiguous ? `${sz[0]}–${sz[sz.length - 1]}` : sz.join(', ')
 }
 
 /**
@@ -77,7 +87,7 @@ export function rangeOf(s: Stand): string {
 export function whyNot(f: { level: Level; cargo?: boolean }, s: Stand): string | null {
   if (s.locked) return 'Locked'
   if (!fits(f.level, s.level)) return 'Too big'
-  if (levelIndex(f.level) < levelIndex(minOf(s))) return 'Too small'
+  if (!sizesOf(s).includes(f.level)) return 'Wrong size'
   if (f.cargo && !s.cargo) return 'No cargo'
   return null
 }
@@ -103,7 +113,7 @@ export function defaultStands(): Stand[] {
   for (let n = 1; n <= 10; n++) {
     ids[n] = uid()
     stands.push({ id: ids[n], name: String(n), level: 'C', blocks: [] })
-    if (n % 2 === 0) stands.push({ id: uid(), name: `${n}A`, level: 'D', blocks: [ids[n - 1], ids[n]], min: 'D' })
+    if (n % 2 === 0) stands.push({ id: uid(), name: `${n}A`, level: 'D', blocks: [ids[n - 1], ids[n]], sizes: ['D'] })
   }
   stands.push({ id: uid(), name: '11', level: 'D', blocks: [], cargo: true })
   return stands
@@ -370,14 +380,19 @@ function fixPlan(p: OldPlan & { id?: string; name?: string }, minutes: boolean, 
     id: p.id ?? uid(),
     name: p.name ?? 'Home',
     stands: p.stands.map((s) => {
-      const { exact, ...rest } = s as AnyStand & { exact?: boolean }
+      const { exact, min, ...rest } = s as AnyStand & { exact?: boolean; min?: Level }
       const out: Stand = { ...rest, blocks: Array.isArray(s.blocks) ? s.blocks : [] }
-      // Briefly there was an "only its own level" switch; it's now a range.
-      if (exact) out.min = s.level
-      if (out.min && !LEVELS.includes(out.min)) delete out.min
+      // Earlier versions had an "only its own level" switch, then a smallest size; both become sizes.
+      const lo = exact ? s.level : min && LEVELS.includes(min) ? min : null
+      if (lo) out.sizes = LEVELS.filter((l) => levelIndex(l) >= levelIndex(lo) && fits(l, s.level))
+      if (out.sizes) {
+        out.sizes = LEVELS.filter((l) => out.sizes!.includes(l))
+        if (out.sizes.length) out.level = out.sizes[out.sizes.length - 1]
+        else delete out.sizes
+      }
       // Before cargo and own-level-only stands existed: apply them to the default layout's stands.
       if (before4) {
-        if (/^\d+A$/i.test(s.name) && out.blocks.length > 0 && s.level === 'D') out.min = 'D'
+        if (/^\d+A$/i.test(s.name) && out.blocks.length > 0 && s.level === 'D') out.sizes = ['D']
         if (s.name === '11') out.cargo = true
       }
       return out
