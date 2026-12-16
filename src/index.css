@@ -426,6 +426,8 @@ input:disabled { opacity: 0.45; }
   padding: 1px 4px; border-radius: 3px; color: var(--sign); border: 1px solid var(--sign);
 }
 .stand-label .cargo-tag { margin-right: 4px; }
+.cargo-tag.only { background: var(--sign); color: var(--sign-ink); }
+.pop-check:has(input:disabled) { opacity: 0.5; cursor: default; }
 /* Own level only: a ring instead of "up to". */
 /* Stand with a smallest size too: shows its range, e.g. "D" or "B–E". */
 .lvl-badge.ranged { width: auto; min-width: 20px; padding: 0 4px; box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--c); }

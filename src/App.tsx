@@ -430,7 +430,7 @@ function Legend() {
         {(['A', 'B', 'C', 'D', 'E', 'F', 'G'] as const).map((l) => <span key={l} className={`lvl-badge lvl-${l}`}>{l}</span>)}
       </span>
       <span><span className="lvl-badge lvl-C ranged">B–C</span> Takes only these sizes</span>
-      <span><span className="cargo-tag">CGO</span> Cargo stand / plane</span>
+      <span><span className="cargo-tag">CGO</span> Takes cargo <span className="cargo-tag only">CGO</span> Cargo only</span>
       <span><i className="sw sw-repeat" /> Return visit</span>
       <span><i className="sw sw-hold" /> Holding for a free stand</span>
       <span><i className="sw sw-blocked" /> Blocked by an overlapping stand</span>

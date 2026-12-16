@@ -108,7 +108,12 @@ export function Timeline({ plan, views, length, pps, selectedId, draggingId, pre
                     </span>
                   )}
                 </div>
-                {stand.cargo && <span className="cargo-tag" title="Cargo stand: takes cargo and passenger planes">CGO</span>}
+                {stand.cargo && (
+                  <span
+                    className={'cargo-tag' + (stand.pax === false ? ' only' : '')}
+                    title={stand.pax === false ? 'Cargo only: no passenger planes' : 'Takes cargo and passenger planes'}
+                  >CGO</span>
+                )}
                 <span
                   className={`lvl-badge lvl-${stand.level}` + (takesAllUpTo(stand) ? '' : ' ranged')}
                   title={`Takes planes ${rangeOf(stand)}`}
@@ -370,7 +375,21 @@ function StandPopover({ stand, stands, anchor, update, dispatch, close }: {
 
       <div className="pop-checks">
         <label className="pop-check">
-          <input type="checkbox" checked={!!stand.cargo} onChange={(e) => update({ cargo: e.target.checked })} />
+          <input
+            type="checkbox"
+            checked={stand.pax !== false}
+            disabled={stand.pax !== false && !stand.cargo}
+            onChange={(e) => update({ pax: e.target.checked ? undefined : false })}
+          />
+          Passenger
+        </label>
+        <label className="pop-check">
+          <input
+            type="checkbox"
+            checked={!!stand.cargo}
+            disabled={!!stand.cargo && stand.pax === false}
+            onChange={(e) => update({ cargo: e.target.checked })}
+          />
           Cargo
         </label>
       </div>

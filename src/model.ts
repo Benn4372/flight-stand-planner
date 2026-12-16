@@ -9,8 +9,10 @@ export interface Stand {
   blocks: string[]
   /** Not unlocked in the game yet: nothing can park here. */
   locked?: boolean
-  /** Takes cargo planes (as well as passenger ones). */
+  /** Takes cargo planes. */
   cargo?: boolean
+  /** Takes passenger planes. Missing means yes; false makes a cargo-only stand. */
+  pax?: boolean
   /**
    * Plane sizes it takes, e.g. ['D'] for 2A or ['A','B','C','D'] for 11. Missing
    * means everything up to level. level is kept equal to the biggest one.
@@ -82,13 +84,14 @@ export function rangeOf(s: Stand): string {
 
 /**
  * Why this plane can't use this stand, as a short label ("Locked", "Too big",
- * "Too small", "No cargo"), or null if it can.
+ * "Wrong size", "No cargo", "Cargo only"), or null if it can.
  */
 export function whyNot(f: { level: Level; cargo?: boolean }, s: Stand): string | null {
   if (s.locked) return 'Locked'
   if (!fits(f.level, s.level)) return 'Too big'
   if (!sizesOf(s).includes(f.level)) return 'Wrong size'
   if (f.cargo && !s.cargo) return 'No cargo'
+  if (!f.cargo && s.pax === false) return 'Cargo only'
   return null
 }
 export const canUse = (f: { level: Level; cargo?: boolean }, s: Stand) => !whyNot(f, s)
@@ -99,6 +102,7 @@ export function whyNotText(f: { level: Level; cargo?: boolean }, s: Stand): stri
   if (!r) return null
   if (r === 'Locked') return `Stand ${s.name} is locked`
   if (r === 'No cargo') return `Stand ${s.name} doesn't take cargo`
+  if (r === 'Cargo only') return `Stand ${s.name} is cargo only`
   return `Stand ${s.name} takes planes ${rangeOf(s)}, not ${f.level}`
 }
 export const cycleOf = (f: Flight) => f.ground + f.trip
