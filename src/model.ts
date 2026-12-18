@@ -131,6 +131,10 @@ export function emptyWorkspace(): Workspace {
   return { version: 4, airports: [newAirport('Home')] }
 }
 
+const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
+/** Stands in name order, numbers counted as numbers: 2, 2A, 3, 10, B1. */
+export const sortStands = (stands: Stand[]) => [...stands].sort((a, b) => byName.compare(a.name, b.name))
+
 /** Stands that can't be used at the same time as this one (both directions). */
 export function neighbours(stands: Stand[], standId: string): Stand[] {
   const me = stands.find((s) => s.id === standId)

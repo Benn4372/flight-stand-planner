@@ -52,6 +52,18 @@ export function Timeline({ plan, views, length, pps, selectedId, draggingId, pre
   const updateStand = (id: string, patch: Partial<Stand>) =>
     dispatch({ type: 'edit', fn: (p) => ({ ...p, stands: p.stands.map((s) => (s.id === id ? { ...s, ...patch } : s)) }) })
 
+  /** Bring a stand's row into view once it has moved to its sorted place. */
+  const reveal = (id: string) => requestAnimationFrame(() => {
+    const el = scrollRef.current
+    const row = el?.querySelector(`[data-lane="${id}"]`)
+    if (!el || !row) return
+    const box = el.getBoundingClientRect(), r = row.getBoundingClientRect()
+    const top = box.top + 32 // the sticky time ruler
+    const bottom = box.top + el.clientHeight
+    if (r.top < top) el.scrollTop -= top - r.top
+    else if (r.bottom > bottom) el.scrollTop += r.bottom - bottom
+  })
+
   const addStand = (e: RMouseEvent) => {
     const used = new Set(plan.stands.map((s) => s.name))
     let n = 1
@@ -59,6 +71,7 @@ export function Timeline({ plan, views, length, pps, selectedId, draggingId, pre
     const stand: Stand = { id: uid(), name: String(n), level: 'C', blocks: [] }
     dispatch({ type: 'edit', fn: (p) => ({ ...p, stands: [...p.stands, stand] }) })
     setEditing({ id: stand.id, rect: (e.currentTarget as HTMLElement).getBoundingClientRect() })
+    reveal(stand.id)
   }
 
   // Locked stands sit at the bottom; unlocking puts them back in their usual place.
@@ -177,7 +190,10 @@ export function Timeline({ plan, views, length, pps, selectedId, draggingId, pre
           stand={editingStand}
           stands={plan.stands}
           anchor={editing.rect}
-          update={(patch) => updateStand(editingStand.id, patch)}
+          update={(patch) => {
+            updateStand(editingStand.id, patch)
+            if (patch.name) reveal(editingStand.id)
+          }}
           dispatch={dispatch}
           close={() => setEditing(null)}
         />

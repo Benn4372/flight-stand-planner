@@ -3,7 +3,7 @@ import { AirportTabs } from './AirportTabs'
 import { FlightPanel } from './FlightPanel'
 import { LABEL_W, Timeline, type DragPreview } from './Timeline'
 import {
-  SIM_HOURS, SNAP, copyFlights, fmtDur, loopsMatch, resolveStart, simulate, toWorkspace, whyNot, whyNotText,
+  SIM_HOURS, SNAP, copyFlights, fmtDur, loopsMatch, resolveStart, simulate, sortStands, toWorkspace, whyNot, whyNotText,
   type EditAction, type Flight, type Plan, type Workspace,
 } from './model'
 import { fileName, useWorkspaceStore, writePlanFile } from './store'
@@ -42,7 +42,9 @@ interface Drag {
 export default function App() {
   const { ws, past, dirty, savedAt, dispatch: wsDispatch } = useWorkspaceStore()
   const [currentId, setCurrentId] = useState<string>(() => localStorage.getItem(CURRENT_KEY) ?? '')
-  const plan: Plan = ws.airports.find((a) => a.id === currentId) ?? ws.airports[0]
+  const stored: Plan = ws.airports.find((a) => a.id === currentId) ?? ws.airports[0]
+  // Stands always show in name order, so new and renamed ones land in the right place.
+  const plan = useMemo<Plan>(() => ({ ...stored, stands: sortStands(stored.stands) }), [stored])
   useEffect(() => { localStorage.setItem(CURRENT_KEY, plan.id) }, [plan.id])
 
   /** Edits from the board and panels apply to the airport on screen. */

@@ -21,7 +21,8 @@ Stands run down the left, game time runs along the top, and each flight is a chi
   of A–G bubbles: click a bubble to switch that size on or off, so any mix works: A–C, D only, B and D), which stands it
   blocks, **Passenger** (on by default) and **Cargo** checkboxes (untick Passenger for a cargo-only stand; at least
   one stays on), or to delete it. The badge shows the biggest size, or
-  the sizes with a ring when it doesn't take everything up to that ("D", "B–E", "B, D"). Stands that take cargo show a **CGO** tag, filled in when they're cargo only. **+ Add stand** is at the bottom.
+  the sizes with a ring when it doesn't take everything up to that ("D", "B–E", "B, D"). Stands that take cargo show a **CGO** tag, filled in when they're cargo only. **+ Add stand** is at the bottom;
+  stands always sort by name, counting numbers as numbers (2, 2A, 3, 10, B1), so a new or renamed one moves to its place.
 - **Blocking** works both ways: while a plane is on 2A, stands 1 and 2 show a hatched "blocked" band, and a plane on
   1 blocks 2A in the same way.
 - **Flights** have a code, a 3-letter airport, a plane level (A–G), the time spent **at your airport**
